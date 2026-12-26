@@ -1,12 +1,5 @@
 <p align="center">
-  <img src="./assets/app-icon.png" width="112" height="112" alt="Smooth Cursor Logo" />
-</p>
-
-<h1 align="center">Smooth Cursor</h1>
-
-<p align="center">
-  <strong>A live, zero-latency animated cursor engine for Windows 11 — written in pure Rust.</strong><br/>
-  Motion-graphics pointer physics, airplane-contrail trails, click ripples, and a clean translucent studio UI in a single <strong>~0.5 MB</strong> native executable.
+  <img src="./assets/banner.svg" alt="Smooth Cursor — Animated Hero Banner" width="100%" />
 </p>
 
 <p align="center">
@@ -14,6 +7,7 @@
   <img alt="Rust" src="https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4?style=flat-square&logo=windows&logoColor=white" />
   <img alt="Size" src="https://img.shields.io/badge/binary-~506%20KB-4fb286?style=flat-square" />
+  <img alt="RAM" src="https://img.shields.io/badge/private%20RAM-6.9%20MB-4fb286?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-9aa3b2?style=flat-square" />
 </p>
 
