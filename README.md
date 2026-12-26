@@ -31,10 +31,18 @@
   <img src="./assets/hero-showcase.svg" alt="Smooth Cursor Studio Control Panel" width="100%" />
 </p>
 
-<h2 align="center">Live Motion Demo</h2>
+<h2 align="center">Live Motion Demos</h2>
 
 <p align="center">
-  <img src="./assets/live-demo-v4.svg" alt="Smooth Cursor Live Motion Animation" width="100%" />
+  <img src="./assets/live-demo-v4.svg" alt="Classic Crisp — Studio Crisp Live Demo" width="100%" />
+</p>
+
+| Stealth Jet · Neon Pulse (Glider Rotate) | Soft Rounded · Zen Amber |
+| :---: | :---: |
+| <img src="./assets/demo-stealth-glider.svg" alt="Stealth Jet Neon Pulse Live Demo" width="100%" /> | <img src="./assets/demo-soft-amber.svg" alt="Soft Rounded Zen Amber Live Demo" width="100%" /> |
+
+<p align="center">
+  <img src="./assets/demo-pixel-ring.svg" alt="Zen Ring and Retro Pixel Live Demo" width="88%" />
 </p>
 
 ---

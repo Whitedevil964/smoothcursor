@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" width="640" height="300">
+  <defs>
+    <linearGradient id="bgN" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="ambN" cx="0.72" cy="0.30" r="0.65">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cyanPink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <filter id="shN" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="300" rx="18" fill="url(#bgN)" stroke="rgba(34,211,238,0.22)" stroke-width="1.2"/>
+  <rect width="640" height="300" rx="18" fill="url(#ambN)"/>
+
+  <g fill="#22d3ee" opacity="0.10">
+    <circle cx="64" cy="60" r="1.1"/><circle cx="160" cy="60" r="1.1"/><circle cx="256" cy="60" r="1.1"/><circle cx="352" cy="60" r="1.1"/><circle cx="448" cy="60" r="1.1"/><circle cx="544" cy="60" r="1.1"/>
+    <circle cx="64" cy="150" r="1.1"/><circle cx="160" cy="150" r="1.1"/><circle cx="256" cy="150" r="1.1"/><circle cx="352" cy="150" r="1.1"/><circle cx="448" cy="150" r="1.1"/><circle cx="544" cy="150" r="1.1"/>
+    <circle cx="64" cy="240" r="1.1"/><circle cx="160" cy="240" r="1.1"/><circle cx="256" cy="240" r="1.1"/><circle cx="352" cy="240" r="1.1"/><circle cx="448" cy="240" r="1.1"/><circle cx="544" cy="240" r="1.1"/>
+  </g>
+
+  <text x="26" y="34" fill="#f2f4f8" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">Stealth Jet · Neon Pulse</text>
+  <text x="26" y="51" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="11">Magic UI Glider Rotate + Dual Ripples</text>
+
+  <!-- Mini Action Bar Card (global coords) -->
+  <g filter="url(#shN)">
+    <rect x="74" y="84" width="492" height="148" rx="16" fill="#0f172a" fill-opacity="0.94" stroke="rgba(255,255,255,0.10)" stroke-width="1.2"/>
+    <text x="98" y="114" fill="#cbd5e1" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">Quick Actions</text>
+
+    <!-- Button 1: Deploy (center = 166, 174) -->
+    <rect x="98" y="148" width="136" height="52" rx="12" fill="url(#cyanPink)">
+      <animate attributeName="opacity" values="1;1;0.74;1;1" keyTimes="0;0.19;0.21;0.27;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    </rect>
+    <text x="166" y="179" text-anchor="middle" fill="#090d16" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700">Deploy</text>
+
+    <!-- Button 2: Preview (center = 320, 174) -->
+    <rect x="252" y="148" width="136" height="52" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.4">
+      <animate attributeName="stroke" values="#334155;#334155;#22d3ee;#22d3ee;#334155;#334155" keyTimes="0;0.49;0.50;0.64;0.68;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    </rect>
+    <text x="320" y="179" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">Preview</text>
+
+    <!-- Button 3: Share (center = 474, 174) -->
+    <rect x="406" y="148" width="136" height="52" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.4">
+      <animate attributeName="stroke" values="#334155;#334155;#f472b6;#f472b6;#334155;#334155" keyTimes="0;0.79;0.80;0.94;0.97;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    </rect>
+    <text x="474" y="179" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">Share</text>
+  </g>
+
+  <!-- Pixel-locked click ripples -->
+  <circle cx="166" cy="174" r="4" fill="none" stroke="#22d3ee" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="4;4;42;42" keyTimes="0;0.20;0.34;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.95;0;0" keyTimes="0;0.20;0.34;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="166" cy="174" r="3" fill="none" stroke="#f472b6" stroke-width="1.6" opacity="0">
+    <animate attributeName="r" values="3;3;28;28" keyTimes="0;0.21;0.33;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.8;0;0" keyTimes="0;0.21;0.33;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+
+  <circle cx="320" cy="174" r="4" fill="none" stroke="#22d3ee" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="4;4;40;40" keyTimes="0;0.50;0.64;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.95;0;0" keyTimes="0;0.50;0.64;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+
+  <circle cx="474" cy="174" r="4" fill="none" stroke="#f472b6" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="4;4;42;42" keyTimes="0;0.80;0.94;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.95;0;0" keyTimes="0;0.80;0.94;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Ghost #2 -->
+  <g opacity="0.18">
+    <animateTransform attributeName="transform" type="translate"
+      values="120,256; 120,256; 166,174; 166,174; 320,174; 320,174; 474,174; 474,174; 120,256"
+      keyTimes="0; 0.03; 0.22; 0.33; 0.52; 0.64; 0.82; 0.92; 1"
+      calcMode="spline"
+      keySplines="0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1"
+      dur="6s" begin="0s" repeatCount="indefinite"/>
+    <path d="M0 0 L24 12.5 L12.5 15 L9.5 27 Z" fill="#f472b6"/>
+  </g>
+
+  <!-- Ghost #1 -->
+  <g opacity="0.32">
+    <animateTransform attributeName="transform" type="translate"
+      values="120,256; 120,256; 166,174; 166,174; 320,174; 320,174; 474,174; 474,174; 120,256"
+      keyTimes="0; 0.015; 0.205; 0.315; 0.505; 0.625; 0.805; 0.905; 1"
+      calcMode="spline"
+      keySplines="0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1"
+      dur="6s" begin="0s" repeatCount="indefinite"/>
+    <path d="M0 0 L24 12.5 L12.5 15 L9.5 27 Z" fill="#22d3ee"/>
+  </g>
+
+  <!-- Main Glider Stealth Jet (tip = exact 0,0!) -->
+  <g>
+    <animateTransform attributeName="transform" type="translate"
+      values="120,256; 166,174; 166,174; 320,174; 320,174; 474,174; 474,174; 120,256"
+      keyTimes="0; 0.19; 0.30; 0.49; 0.61; 0.79; 0.89; 1"
+      calcMode="spline"
+      keySplines="0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1"
+      dur="6s" begin="0s" repeatCount="indefinite"/>
+    <g>
+      <animateTransform attributeName="transform" type="rotate"
+        values="0; 22; 0; 0; 58; 0; 0; 58; 0; 0; -92; 0"
+        keyTimes="0; 0.09; 0.19; 0.30; 0.39; 0.49; 0.61; 0.70; 0.79; 0.89; 0.94; 1"
+        calcMode="spline"
+        keySplines="0.22 1 0.36 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0.22 1 0.36 1"
+        dur="6s" begin="0s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="scale"
+          values="1; 1; 0.83; 1; 1; 0.83; 1; 1; 0.83; 1; 1"
+          keyTimes="0; 0.19; 0.21; 0.25; 0.49; 0.51; 0.55; 0.79; 0.81; 0.85; 1"
+          dur="6s" begin="0s" repeatCount="indefinite"/>
+        <circle cx="0" cy="0" r="18" fill="#22d3ee" opacity="0.16"/>
+        <path d="M0 0 L24 12.5 L12.5 15 L9.5 27 Z" fill="#0f172a" stroke="#22d3ee" stroke-width="2.1" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>
