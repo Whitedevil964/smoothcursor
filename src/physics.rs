@@ -1,0 +1,286 @@
+use std::collections::VecDeque;
+
+use crate::config::{AppSettings, CursorState};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ripple {
+    pub r: f32,
+    pub max_r: f32,
+    pub life: f32,
+    pub is_secondary: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Spark {
+    pub ox: f32,
+    pub oy: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub life: f32,
+    pub is_secondary: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ghost {
+    pub world_x: f32,
+    pub world_y: f32,
+    pub angle_deg: f32,
+    pub scale: f32,
+    pub state: CursorState,
+    pub life: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TrailPoint {
+    pub world_x: f32,
+    pub world_y: f32,
+    pub life: f32,
+}
+
+pub struct CursorPhysics {
+    pub cur_x: f32,
+    pub cur_y: f32,
+    pos_vx: f32,
+    pos_vy: f32,
+    pub lean_deg: f32,
+    lean_vel: f32,
+    pub scale: f32,
+    scale_vel: f32,
+    pub stretch_x: f32,
+    pub stretch_y: f32,
+    pub time: f32,
+    pub speed: f32,
+    pub is_down: bool,
+    pub ripples: Vec<Ripple>,
+    pub sparks: Vec<Spark>,
+    pub ghosts: VecDeque<Ghost>,
+    pub trail: VecDeque<TrailPoint>,
+}
+
+impl CursorPhysics {
+    pub fn new(start_x: f32, start_y: f32) -> Self {
+        Self {
+            cur_x: start_x,
+            cur_y: start_y,
+            pos_vx: 0.0,
+            pos_vy: 0.0,
+            lean_deg: 0.0,
+            lean_vel: 0.0,
+            scale: 1.15,
+            scale_vel: 0.0,
+            stretch_x: 1.0,
+            stretch_y: 1.0,
+            time: 0.0,
+            speed: 0.0,
+            is_down: false,
+            ripples: Vec::with_capacity(8),
+            sparks: Vec::with_capacity(24),
+            ghosts: VecDeque::with_capacity(8),
+            trail: VecDeque::with_capacity(28),
+        }
+    }
+
+    pub fn trigger_click(&mut self, is_right: bool, cfg: &AppSettings) {
+        self.is_down = true;
+        self.scale_vel -= if is_right { 4.2 } else { 6.2 };
+
+        if cfg.ripples {
+            self.ripples.push(Ripple {
+                r: 5.0,
+                max_r: if is_right { 66.0 } else { 46.0 },
+                life: 1.0,
+                is_secondary: is_right,
+            });
+            if is_right {
+                self.ripples.push(Ripple {
+                    r: 2.0,
+                    max_r: 40.0,
+                    life: 1.0,
+                    is_secondary: false,
+                });
+            }
+        }
+
+        if cfg.sparks {
+            let count = if is_right { 10 } else { 7 };
+            for i in 0..count {
+                let angle = (std::f32::consts::TAU * i as f32) / count as f32 + 0.15;
+                let spd = 70.0 + ((i * 19) % 45) as f32;
+                self.sparks.push(Spark {
+                    ox: 0.0,
+                    oy: 0.0,
+                    vx: angle.cos() * spd,
+                    vy: angle.sin() * spd,
+                    life: 1.0,
+                    is_secondary: i % 2 == 1,
+                });
+            }
+        }
+    }
+
+    pub fn trigger_release(&mut self) {
+        self.is_down = false;
+        self.scale_vel += 3.4;
+    }
+
+    pub fn update(&mut self, target_x: f32, target_y: f32, state: CursorState, cfg: &AppSettings, dt: f32) {
+        let dt = dt.clamp(0.001, 0.033);
+        self.time += dt;
+
+        // ZERO-LATENCY tip tracking: exact sync with Windows hover highlights
+        let dx = target_x - self.cur_x;
+        let dy = target_y - self.cur_y;
+        self.cur_x = target_x;
+        self.cur_y = target_y;
+
+        // Strong EMA smoothing removes 1-pixel Windows staircase jitter completely (zero shake!)
+        let inst_vx = (dx / dt) * 0.016;
+        let inst_vy = (dy / dt) * 0.016;
+        let vel_smooth = 1.0 - (-9.5 * dt).exp();
+        self.pos_vx += (inst_vx - self.pos_vx) * vel_smooth;
+        self.pos_vy += (inst_vy - self.pos_vy) * vel_smooth;
+
+        let vx_frame = self.pos_vx;
+        let vy_frame = self.pos_vy;
+        self.speed = (vx_frame * vx_frame + vy_frame * vy_frame).sqrt();
+
+        // Silky, jitter-free directional rotation (deadzone + critically damped spring)
+        let target_angle = if !matches!(state, CursorState::Arrow | CursorState::Hand) {
+            0.0
+        } else if cfg.glider_rotate {
+            if self.speed > 2.6 {
+                let heading_deg = vy_frame.atan2(vx_frame).to_degrees() + 90.0;
+                let mut diff = heading_deg - self.lean_deg;
+                while diff > 180.0 {
+                    diff -= 360.0;
+                }
+                while diff < -180.0 {
+                    diff += 360.0;
+                }
+                self.lean_deg + diff
+            } else {
+                // Deadzone: rock-steady when moving slowly or resting
+                self.lean_deg
+            }
+        } else if cfg.lean {
+            (vx_frame * 0.72).clamp(-14.0, 14.0)
+        } else {
+            0.0
+        };
+
+        // Critically-damped (zero wobble, zero shaky overshoot!)
+        let (rot_stiff, rot_damp) = if cfg.glider_rotate {
+            (135.0, 26.0)
+        } else {
+            (150.0, 26.0)
+        };
+        self.lean_vel += ((target_angle - self.lean_deg) * rot_stiff - self.lean_vel * rot_damp) * dt;
+        self.lean_deg += self.lean_vel * dt;
+
+        // Subtle, refined squash & stretch based on speed (no frantic stretching)
+        let norm = (self.speed / 36.0).min(1.0);
+        let t_sx = if cfg.lean && !cfg.glider_rotate && matches!(state, CursorState::Arrow) {
+            1.0 + norm * 0.08
+        } else {
+            1.0
+        };
+        let t_sy = if cfg.lean && !cfg.glider_rotate && matches!(state, CursorState::Arrow) {
+            1.0 - norm * 0.04
+        } else {
+            1.0
+        };
+        let k = 1.0 - (-12.0 * dt).exp();
+        self.stretch_x += (t_sx - self.stretch_x) * k;
+        self.stretch_y += (t_sy - self.stretch_y) * k;
+
+        // Gentle alive breathing + subtle Magic UI fast-move cushion
+        let breath = if cfg.idle_breath && self.speed < 0.6 {
+            1.0 + (self.time * 1.8).sin() * 0.016
+        } else {
+            1.0
+        };
+        let move_scale = if cfg.glider_rotate && self.speed > 3.0 { 0.95 } else { 1.0 };
+        let target_scale = cfg.size_scale * if self.is_down { 0.85 } else { move_scale } * breath;
+        self.scale_vel += ((target_scale - self.scale) * 280.0 - self.scale_vel * 32.0) * dt;
+        self.scale += self.scale_vel * dt;
+
+        // Airplane contrail / tapered ribbon line trail
+        if cfg.motion_blur && self.speed > 0.7 {
+            let push = match self.trail.back() {
+                None => true,
+                Some(last) => {
+                    let tx = self.cur_x - last.world_x;
+                    let ty = self.cur_y - last.world_y;
+                    (tx * tx + ty * ty) > 4.0
+                }
+            };
+            if push {
+                self.trail.push_back(TrailPoint {
+                    world_x: self.cur_x,
+                    world_y: self.cur_y,
+                    life: 1.0,
+                });
+                if self.trail.len() > 26 {
+                    self.trail.pop_front();
+                }
+            }
+        }
+        for tp in self.trail.iter_mut() {
+            tp.life -= dt * 3.2;
+        }
+        while self.trail.front().is_some_and(|tp| tp.life <= 0.0) {
+            self.trail.pop_front();
+        }
+
+        // Motion-blur ghost trail
+        if cfg.motion_blur && self.speed > 2.6 && matches!(state, CursorState::Arrow | CursorState::Hand) {
+            self.ghosts.push_back(Ghost {
+                world_x: self.cur_x,
+                world_y: self.cur_y,
+                angle_deg: self.lean_deg,
+                scale: self.scale,
+                state,
+                life: 0.44,
+            });
+            if self.ghosts.len() > 7 {
+                self.ghosts.pop_front();
+            }
+        }
+
+        for g in self.ghosts.iter_mut() {
+            g.life -= dt * 3.8;
+        }
+        while self.ghosts.front().is_some_and(|g| g.life <= 0.0) {
+            self.ghosts.pop_front();
+        }
+
+        // Ripples
+        for rp in self.ripples.iter_mut() {
+            rp.r += (rp.max_r - rp.r) * (1.0 - (-9.5 * dt).exp());
+            rp.life -= dt * 2.4;
+        }
+        self.ripples.retain(|rp| rp.life > 0.0);
+
+        // Sparks
+        let drag = 0.90_f32.powf(dt * 60.0);
+        for s in self.sparks.iter_mut() {
+            s.ox += s.vx * dt;
+            s.oy += s.vy * dt;
+            s.vx *= drag;
+            s.vy *= drag;
+            s.life -= dt * 2.9;
+        }
+        self.sparks.retain(|s| s.life > 0.0);
+    }
+
+    pub fn is_animating(&self) -> bool {
+        self.speed > 0.15
+            || self.lean_deg.abs() > 0.25
+            || self.lean_vel.abs() > 0.4
+            || !self.ripples.is_empty()
+            || !self.sparks.is_empty()
+            || !self.ghosts.is_empty()
+            || !self.trail.is_empty()
+            || self.is_down
+    }
+}

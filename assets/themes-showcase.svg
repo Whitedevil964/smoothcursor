@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440">
+  <defs>
+    <linearGradient id="tbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0e14"/>
+      <stop offset="100%" stop-color="#131926"/>
+    </linearGradient>
+    <linearGradient id="blobG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.5"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="440" rx="20" fill="url(#tbg)"/>
+  <text x="44" y="50" fill="#f8fafc" font-family="Segoe UI, system-ui, sans-serif" font-size="22" font-weight="700">Smooth Cursor — Theme Presets</text>
+  <text x="44" y="72" fill="#94a3b8" font-family="Segoe UI, system-ui, sans-serif" font-size="13">Simple TOML / JSON config se custom themes — community packs ke liye ready</text>
+
+  <!-- Glass Ring -->
+  <g transform="translate(44, 102)">
+    <rect width="206" height="220" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.12)"/>
+    <circle cx="103" cy="94" r="34" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.85)" stroke-width="2"/>
+    <circle cx="103" cy="94" r="4" fill="#ffffff"/>
+    <text x="103" y="170" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600">Glass Ring</text>
+    <text x="103" y="192" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Minimal frosted Windows 11</text>
+  </g>
+
+  <!-- Neon Pulse -->
+  <g transform="translate(266, 102)">
+    <rect width="206" height="220" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(34,211,238,0.35)"/>
+    <circle cx="103" cy="94" r="42" fill="none" stroke="#f472b6" stroke-width="1.5" opacity="0.5"/>
+    <circle cx="103" cy="94" r="28" fill="rgba(34,211,238,0.12)" stroke="#22d3ee" stroke-width="2.5"/>
+    <circle cx="103" cy="94" r="4.5" fill="#f472b6"/>
+    <text x="103" y="170" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600">Neon Pulse</text>
+    <text x="103" y="192" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Cyber cyan + magenta glow</text>
+  </g>
+
+  <!-- Fluid Blob -->
+  <g transform="translate(488, 102)">
+    <rect width="206" height="220" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(168,85,247,0.35)"/>
+    <path d="M103 58 C128 58 142 74 138 96 C134 118 116 130 96 126 C72 122 64 102 72 80 C79 64 88 58 103 58 Z" fill="url(#blobG)"/>
+    <circle cx="103" cy="94" r="4" fill="#f5d0fe"/>
+    <text x="103" y="170" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600">Fluid Blob</text>
+    <text x="103" y="192" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Organic spring morph droplet</text>
+  </g>
+
+  <!-- Zen Dot -->
+  <g transform="translate(710, 102)">
+    <rect width="206" height="220" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(251,191,36,0.3)"/>
+    <circle cx="103" cy="94" r="22" fill="rgba(251,191,36,0.10)" stroke="rgba(251,191,36,0.6)" stroke-width="1.5"/>
+    <circle cx="103" cy="94" r="5" fill="#fbbf24"/>
+    <text x="103" y="170" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600">Zen Dot</text>
+    <text x="103" y="192" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Ultra-calm amber minimal dot</text>
+  </g>
+
+  <!-- Mini Tray Bar Strip -->
+  <g transform="translate(44, 348)">
+    <rect width="872" height="58" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.10)"/>
+    <text x="24" y="34" fill="#cbd5e1" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">Tray Quick Controls:</text>
+    <rect x="190" y="17" width="110" height="24" rx="12" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1"/>
+    <text x="245" y="33" text-anchor="middle" fill="#bae6fd" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Enabled: ON</text>
+    <rect x="314" y="17" width="136" height="24" rx="12" fill="rgba(168,85,247,0.18)" stroke="#a855f7" stroke-width="1"/>
+    <text x="382" y="33" text-anchor="middle" fill="#e9d5ff" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Button Magnet: ON</text>
+    <rect x="464" y="17" width="126" height="24" rx="12" fill="rgba(34,211,238,0.14)" stroke="#22d3ee" stroke-width="1"/>
+    <text x="527" y="33" text-anchor="middle" fill="#cffafe" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Click Ripples: ON</text>
+    <rect x="604" y="17" width="154" height="24" rx="12" fill="rgba(251,191,36,0.14)" stroke="#fbbf24" stroke-width="1"/>
+    <text x="681" y="33" text-anchor="middle" fill="#fef3c7" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Game Auto-Pause: ON</text>
+    <text x="802" y="34" fill="#86efac" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">~5-12 MB</text>
+  </g>
+</svg>

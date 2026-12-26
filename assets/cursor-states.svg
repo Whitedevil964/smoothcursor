@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="cyanViolet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="960" height="540" rx="20" fill="url(#bg)"/>
+  <g opacity="0.06" stroke="#ffffff" stroke-width="1">
+    <path d="M0 90H960M0 180H960M0 270H960M0 360H960M0 450H960"/>
+    <path d="M160 0V540M320 0V540M480 0V540M640 0V540M800 0V540"/>
+  </g>
+
+  <text x="48" y="54" fill="#f1f5f9" font-family="Segoe UI, system-ui, sans-serif" font-size="24" font-weight="700">Smooth Cursor — Animated Cursor States</text>
+  <text x="48" y="78" fill="#94a3b8" font-family="Segoe UI, system-ui, sans-serif" font-size="13">Har Windows cursor state alag physics aur smooth animation ke saath (Rust + Direct2D concept)</text>
+
+  <!-- Card 1: Arrow Idle / Tilt -->
+  <g transform="translate(48, 108)">
+    <rect width="272" height="186" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.10)"/>
+    <path d="M90 120 Q120 96 136 82" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.35"/>
+    <circle cx="144" cy="76" r="26" fill="rgba(56,189,248,0.10)" stroke="rgba(56,189,248,0.45)" stroke-width="1.5"/>
+    <path d="M138 64 L138 96 L146 88 L155 99 L159 96 L151 85 L162 84 Z" fill="#ffffff" filter="url(#glow)" transform="rotate(8 148 80)"/>
+    <text x="20" y="148" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">1. Arrow (Idle + Tilt)</text>
+    <text x="20" y="168" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Velocity ke hisaab se subtle tilt &amp; trail</text>
+  </g>
+
+  <!-- Card 2: Hand / Button Hover -->
+  <g transform="translate(344, 108)">
+    <rect width="272" height="186" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.10)"/>
+    <rect x="64" y="54" width="144" height="50" rx="14" fill="rgba(56,189,248,0.14)" stroke="url(#cyanViolet)" stroke-width="2.5" filter="url(#glow)"/>
+    <rect x="74" y="62" width="124" height="34" rx="10" fill="rgba(255,255,255,0.08)"/>
+    <text x="136" y="84" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">Save Button</text>
+    <text x="20" y="148" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">2. Button Hover (Magnet)</text>
+    <text x="20" y="168" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">iPadOS-style snapping glow halo</text>
+  </g>
+
+  <!-- Card 3: I-Beam Text -->
+  <g transform="translate(640, 108)">
+    <rect width="272" height="186" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.10)"/>
+    <rect x="52" y="60" width="168" height="38" rx="10" fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="68" y="84" fill="#cbd5e1" font-family="Segoe UI, sans-serif" font-size="13">Hello Rust</text>
+    <rect x="138" y="66" width="3.5" height="26" rx="2" fill="#38bdf8" filter="url(#glow)"/>
+    <text x="20" y="148" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">3. Text / I-Beam Caret</text>
+    <text x="20" y="168" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Slim breathing glowing caret</text>
+  </g>
+
+  <!-- Card 4: Click Ripple -->
+  <g transform="translate(48, 316)">
+    <rect width="272" height="186" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.10)"/>
+    <circle cx="136" cy="78" r="46" fill="none" stroke="#38bdf8" stroke-width="1.5" opacity="0.28"/>
+    <circle cx="136" cy="78" r="30" fill="none" stroke="#a855f7" stroke-width="2" opacity="0.65"/>
+    <circle cx="136" cy="78" r="14" fill="rgba(56,189,248,0.28)" stroke="#ffffff" stroke-width="1.5"/>
+    <circle cx="168" cy="54" r="3" fill="#38bdf8"/>
+    <circle cx="104" cy="60" r="2.5" fill="#f472b6"/>
+    <circle cx="164" cy="106" r="2.5" fill="#a855f7"/>
+    <text x="20" y="148" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">4. Click Ripple + Sparks</text>
+    <text x="20" y="168" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Left vs Right click alag pulse</text>
+  </g>
+
+  <!-- Card 5: Loading / Wait -->
+  <g transform="translate(344, 316)">
+    <rect width="272" height="186" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.10)"/>
+    <circle cx="136" cy="78" r="26" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="4"/>
+    <path d="M136 52 A26 26 0 0 1 162 78" fill="none" stroke="url(#cyanViolet)" stroke-width="4" stroke-linecap="round" filter="url(#glow)"/>
+    <circle cx="136" cy="78" r="4" fill="#38bdf8"/>
+    <text x="20" y="148" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">5. Loading / Wait</text>
+    <text x="20" y="168" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Fluid neon arc spinner</text>
+  </g>
+
+  <!-- Card 6: Resize / Drag -->
+  <g transform="translate(640, 316)">
+    <rect width="272" height="186" rx="16" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.10)"/>
+    <rect x="92" y="58" width="88" height="40" rx="20" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.8" filter="url(#glow)"/>
+    <path d="M118 78 L106 78 M112 72 L106 78 L112 84" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M154 78 L166 78 M160 72 L166 78 L160 84" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="20" y="148" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">6. Resize &amp; Drag Stretch</text>
+    <text x="20" y="168" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="12">Elastic stretch + breathing arrows</text>
+  </g>
+</svg>
