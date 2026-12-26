@@ -51,6 +51,12 @@ pub struct CursorPhysics {
     pub time: f32,
     pub speed: f32,
     pub is_down: bool,
+    pub find_pulse: f32,
+    pub find_radius: f32,
+    shake_last_sign: f32,
+    shake_flips: u32,
+    shake_timer: f32,
+    pub lens_dim: f32,
     pub ripples: Vec<Ripple>,
     pub sparks: Vec<Spark>,
     pub ghosts: VecDeque<Ghost>,
@@ -73,6 +79,12 @@ impl CursorPhysics {
             time: 0.0,
             speed: 0.0,
             is_down: false,
+            find_pulse: 0.0,
+            find_radius: 0.0,
+            shake_last_sign: 0.0,
+            shake_flips: 0,
+            shake_timer: 0.0,
+            lens_dim: 1.0,
             ripples: Vec::with_capacity(8),
             sparks: Vec::with_capacity(24),
             ghosts: VecDeque::with_capacity(8),
@@ -121,6 +133,12 @@ impl CursorPhysics {
     pub fn trigger_release(&mut self) {
         self.is_down = false;
         self.scale_vel += 3.4;
+    }
+
+    pub fn trigger_find(&mut self) {
+        self.find_pulse = 1.0;
+        self.find_radius = 12.0;
+        self.scale_vel += 5.5;
     }
 
     pub fn update(&mut self, target_x: f32, target_y: f32, state: CursorState, cfg: &AppSettings, dt: f32) {
@@ -193,14 +211,41 @@ impl CursorPhysics {
         self.stretch_x += (t_sx - self.stretch_x) * k;
         self.stretch_y += (t_sy - self.stretch_y) * k;
 
-        // Gentle alive breathing + subtle Magic UI fast-move cushion
+        // Shake-to-Find detector: rapid left-right flick reversals trigger Find My Cursor radar!
+        if self.shake_timer > 0.0 {
+            self.shake_timer -= dt;
+            if self.shake_timer <= 0.0 {
+                self.shake_flips = 0;
+            }
+        }
+        if cfg.find_on_shake && vx_frame.abs() > 14.0 {
+            let sign = vx_frame.signum();
+            if self.shake_last_sign != 0.0 && sign != self.shake_last_sign {
+                self.shake_flips += 1;
+                self.shake_timer = 0.55;
+                if self.shake_flips >= 4 && self.find_pulse <= 0.1 {
+                    self.shake_flips = 0;
+                    self.trigger_find();
+                }
+            }
+            self.shake_last_sign = sign;
+        }
+
+        // Update Find My Cursor radar pulse
+        if self.find_pulse > 0.0 {
+            self.find_radius += (108.0 - self.find_radius) * (1.0 - (-5.2 * dt).exp());
+            self.find_pulse = (self.find_pulse - dt * 1.15).max(0.0);
+        }
+
+        // Gentle alive breathing + subtle Magic UI fast-move cushion + Find zoom
         let breath = if cfg.idle_breath && self.speed < 0.6 {
             1.0 + (self.time * 1.8).sin() * 0.016
         } else {
             1.0
         };
+        let find_zoom = 1.0 + self.find_pulse * 0.45;
         let move_scale = if cfg.glider_rotate && self.speed > 3.0 { 0.95 } else { 1.0 };
-        let target_scale = cfg.size_scale * if self.is_down { 0.85 } else { move_scale } * breath;
+        let target_scale = cfg.size_scale * if self.is_down { 0.85 } else { move_scale } * breath * find_zoom;
         self.scale_vel += ((target_scale - self.scale) * 280.0 - self.scale_vel * 32.0) * dt;
         self.scale += self.scale_vel * dt;
 
@@ -281,6 +326,7 @@ impl CursorPhysics {
             || !self.sparks.is_empty()
             || !self.ghosts.is_empty()
             || !self.trail.is_empty()
+            || self.find_pulse > 0.01
             || self.is_down
     }
 }

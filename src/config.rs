@@ -35,6 +35,32 @@ impl CursorShape {
         }
     }
 
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Soft => "soft",
+            Self::Jet => "jet",
+            Self::Hollow => "hollow",
+            Self::Drop => "drop",
+            Self::Ring => "ring",
+            Self::Cross => "cross",
+            Self::Pixel => "pixel",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "soft" | "rounded" => Self::Soft,
+            "jet" | "stealth" => Self::Jet,
+            "hollow" => Self::Hollow,
+            "drop" => Self::Drop,
+            "ring" => Self::Ring,
+            "cross" | "crosshair" => Self::Cross,
+            "pixel" => Self::Pixel,
+            _ => Self::Classic,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Classic => "Classic Crisp",
@@ -45,6 +71,28 @@ impl CursorShape {
             Self::Ring => "Zen Ring",
             Self::Cross => "Crosshair Pro",
             Self::Pixel => "Retro Pixel",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapMode {
+    Halo,
+    FocusLens,
+}
+
+impl SnapMode {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Halo => "halo",
+            Self::FocusLens => "lens",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "lens" | "focus" | "focus_lens" => Self::FocusLens,
+            _ => Self::Halo,
         }
     }
 }
@@ -79,49 +127,66 @@ impl Rgba {
             a: (alpha.clamp(0.0, 1.0) * 255.0) as u8,
         }
     }
+
+    pub fn to_hex(self) -> String {
+        format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
+    }
+
+    pub fn from_hex(s: &str) -> Option<Self> {
+        let hex = s.trim().trim_start_matches('#');
+        if hex.len() != 6 {
+            return None;
+        }
+        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+        let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+        Some(Self::new(r, g, b, 255))
+    }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Theme {
-    pub name: &'static str,
+    pub name: String,
     pub fill: Rgba,
     pub stroke: Rgba,
     pub accent: Rgba,
     pub accent2: Rgba,
 }
 
-pub const THEMES: [Theme; 4] = [
-    Theme {
-        name: "Studio Crisp",
-        fill: Rgba::new(17, 24, 39, 255),
-        stroke: Rgba::new(255, 255, 255, 255),
-        accent: Rgba::new(56, 189, 248, 255),
-        accent2: Rgba::new(129, 140, 248, 255),
-    },
-    Theme {
-        name: "Neon Pulse",
-        fill: Rgba::new(15, 23, 42, 255),
-        stroke: Rgba::new(34, 211, 238, 255),
-        accent: Rgba::new(34, 211, 238, 255),
-        accent2: Rgba::new(244, 114, 182, 255),
-    },
-    Theme {
-        name: "Obsidian Pro",
-        fill: Rgba::new(248, 250, 252, 255),
-        stroke: Rgba::new(15, 23, 42, 255),
-        accent: Rgba::new(168, 85, 247, 255),
-        accent2: Rgba::new(56, 189, 248, 255),
-    },
-    Theme {
-        name: "Zen Amber",
-        fill: Rgba::new(28, 25, 23, 255),
-        stroke: Rgba::new(251, 191, 36, 255),
-        accent: Rgba::new(251, 191, 36, 255),
-        accent2: Rgba::new(249, 115, 22, 255),
-    },
-];
+pub fn builtin_themes() -> Vec<Theme> {
+    vec![
+        Theme {
+            name: "Studio Crisp".into(),
+            fill: Rgba::new(17, 24, 39, 255),
+            stroke: Rgba::new(255, 255, 255, 255),
+            accent: Rgba::new(56, 189, 248, 255),
+            accent2: Rgba::new(129, 140, 248, 255),
+        },
+        Theme {
+            name: "Neon Pulse".into(),
+            fill: Rgba::new(15, 23, 42, 255),
+            stroke: Rgba::new(34, 211, 238, 255),
+            accent: Rgba::new(34, 211, 238, 255),
+            accent2: Rgba::new(244, 114, 182, 255),
+        },
+        Theme {
+            name: "Obsidian Pro".into(),
+            fill: Rgba::new(248, 250, 252, 255),
+            stroke: Rgba::new(15, 23, 42, 255),
+            accent: Rgba::new(168, 85, 247, 255),
+            accent2: Rgba::new(56, 189, 248, 255),
+        },
+        Theme {
+            name: "Zen Amber".into(),
+            fill: Rgba::new(28, 25, 23, 255),
+            stroke: Rgba::new(251, 191, 36, 255),
+            accent: Rgba::new(251, 191, 36, 255),
+            accent2: Rgba::new(249, 115, 22, 255),
+        },
+    ]
+}
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct AppSettings {
     pub enabled: bool,
     pub shape: CursorShape,
@@ -134,6 +199,13 @@ pub struct AppSettings {
     pub glider_rotate: bool,
     pub idle_breath: bool,
     pub size_scale: f32,
+    // v0.2 features
+    pub smart_snap: bool,
+    pub snap_mode: SnapMode,
+    pub game_auto_pause: bool,
+    pub find_on_shake: bool,
+    pub auto_start: bool,
+    pub excluded_apps: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -150,6 +222,21 @@ impl Default for AppSettings {
             glider_rotate: false,
             idle_breath: true,
             size_scale: 1.15,
+            smart_snap: true,
+            snap_mode: SnapMode::Halo,
+            game_auto_pause: true,
+            find_on_shake: true,
+            auto_start: false,
+            excluded_apps: vec![
+                "valorant-win64-shipping.exe".into(),
+                "cs2.exe".into(),
+                "r5apex.exe".into(),
+                "fortniteclient-win64-shipping.exe".into(),
+                "eldenring.exe".into(),
+                "blender.exe".into(),
+                "photoshop.exe".into(),
+                "mstsc.exe".into(),
+            ],
         }
     }
 }

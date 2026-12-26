@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smooth Cursor v0.2 — Feature #9: Button Magnet Halo Demo</title>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --card: #171b24;
+      --border: rgba(255,255,255,0.09);
+      --text: #f2f4f8;
+      --muted: #9aa3b2;
+      --accent: #6c8cff;
+      --sage: #4fb286;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(108,140,255,0.14), transparent 38%),
+        radial-gradient(circle at 82% 82%, rgba(79,178,134,0.10), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      padding: 28px 24px 60px;
+      cursor: none;
+    }
+    body * { cursor: none !important; }
+    .wrap { max-width: 1040px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 22px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .sub { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .mode-bar {
+      display: flex; gap: 8px; padding: 5px; background: var(--card);
+      border: 1px solid var(--border); border-radius: 12px;
+    }
+    .mode-btn {
+      border: 0; background: transparent; color: var(--muted); padding: 8px 14px;
+      border-radius: 8px; font-weight: 600; font-size: 0.84rem;
+    }
+    .mode-btn.active { background: rgba(108,140,255,0.22); color: #fff; border: 1px solid rgba(108,140,255,0.55); }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+    }
+    .panel-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 14px; font-weight: 600; }
+
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      padding: 10px 18px; border-radius: 11px; background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.10); color: var(--text); font-weight: 600; font-size: 0.88rem;
+      transition: transform 0.14s ease;
+    }
+    .btn.primary { background: linear-gradient(135deg, #6c8cff, #4e6ef2); border-color: transparent; }
+    .btn:active { transform: scale(0.95); }
+
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); font-size: 1.1rem;
+    }
+
+    .explorer-list { display: flex; flex-direction: column; gap: 6px; }
+    .file-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-radius: 10px; background: rgba(255,255,255,0.025);
+      border: 1px solid transparent; font-size: 0.88rem;
+    }
+    .file-row span.meta { color: var(--muted); font-size: 0.78rem; }
+
+    .taskbar {
+      margin-top: 20px; display: flex; justify-content: center;
+    }
+    .tb-pill {
+      display: flex; gap: 10px; padding: 10px 16px; border-radius: 20px;
+      background: rgba(22, 26, 36, 0.88); border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(14px);
+    }
+
+    .controls {
+      margin-top: 18px; display: flex; flex-wrap: wrap; gap: 18px; align-items: center;
+      font-size: 0.84rem; color: var(--muted);
+    }
+    .controls label { display: flex; align-items: center; gap: 8px; }
+    .controls input[type="range"] { accent-color: var(--accent); width: 120px; }
+
+    /* Dynamic Button Magnet Halo */
+    #magnet-halo {
+      position: fixed; left: 0; top: 0; pointer-events: none; z-index: 9990;
+      border-radius: 14px; opacity: 0;
+      border: 1.6px solid rgba(108,140,255,0.82);
+      background: rgba(108,140,255,0.09);
+      box-shadow: 0 0 26px rgba(108,140,255,0.28);
+      will-change: transform, width, height, border-radius, opacity;
+      transition: opacity 0.16s ease;
+    }
+
+    /* Zero-latency vector cursor tip */
+    #cursor-tip {
+      position: fixed; left: 0; top: 0; pointer-events: none; z-index: 10000;
+      will-change: transform, opacity;
+      transition: opacity 0.16s ease;
+    }
+
+    /* Click ripple */
+    .ripple {
+      position: fixed; pointer-events: none; z-index: 9995; border-radius: 50%;
+      border: 2px solid var(--accent); transform: translate(-50%, -50%) scale(0.2);
+      animation: rip 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes rip {
+      to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+    }
+    .status {
+      margin-top: 12px; font-size: 0.82rem; color: var(--sage); font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="magnet-halo"></div>
+  <div id="cursor-tip">
+    <svg width="24" height="30" viewBox="0 0 24 30">
+      <path d="M2 2 L2 24 L7.5 18.8 L11.5 27 L15 25.2 L11 17 L18.5 16.5 Z"
+            fill="#14161b" stroke="#f5f7fc" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Feature #9 Demo — Button Magnet Halo</h1>
+        <p class="sub">Real Windows buttons, File Explorer rows aur toolbar icons pe mouse le jaao — halo <strong>automatically target box ko snap</strong> karta hai!</p>
+      </div>
+      <div class="mode-bar">
+        <button class="mode-btn active" data-mag data-mode="halo">Halo Ring (0ms Tip)</button>
+        <button class="mode-btn" data-mag data-mode="ipados">iPadOS Morph</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-title">1. Action Buttons</div>
+        <div class="row">
+          <button class="btn primary" data-mag>Export Build</button>
+          <button class="btn" data-mag>Open Settings</button>
+          <button class="btn" data-mag>Check Update</button>
+          <button class="btn" data-mag>Cancel</button>
+        </div>
+
+        <div class="panel-title" style="margin-top:22px;">2. Toolbar Icons</div>
+        <div class="row">
+          <button class="icon-btn" data-mag title="Home">&#8962;</button>
+          <button class="icon-btn" data-mag title="Search">&#128269;</button>
+          <button class="icon-btn" data-mag title="Layers">&#9776;</button>
+          <button class="icon-btn" data-mag title="Star">&#9733;</button>
+          <button class="icon-btn" data-mag title="Bolt">&#9889;</button>
+          <button class="icon-btn" data-mag title="Gear">&#9881;</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">3. File Explorer Rows (Instant Sync)</div>
+        <div class="explorer-list">
+          <div class="file-row" data-mag><span>&#128193; D:\Games\Cyberpunk</span><span class="meta">Folder</span></div>
+          <div class="file-row" data-mag><span>&#128193; D:\Codes\smooth-cursor</span><span class="meta">Rust Project</span></div>
+          <div class="file-row" data-mag><span>&#128196; smooth-cursor.exe</span><span class="meta">506 KB</span></div>
+          <div class="file-row" data-mag><span>&#128196; config.toml</span><span class="meta">Settings</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="taskbar">
+      <div class="tb-pill">
+        <button class="icon-btn" data-mag>&#128444;</button>
+        <button class="icon-btn" data-mag>&#128193;</button>
+        <button class="icon-btn" data-mag>&#127760;</button>
+        <button class="icon-btn" data-mag>&#128187;</button>
+        <button class="icon-btn" data-mag>&#127911;</button>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:20px;">
+      <div class="panel-title">Tune Magnet Feel</div>
+      <div class="controls">
+        <label>Parallax Pull <input type="range" id="sl-pull" min="0" max="12" value="5" data-mag /></label>
+        <label>Halo Padding <input type="range" id="sl-pad" min="2" max="14" value="6" data-mag /></label>
+        <label>Glow Opacity <input type="range" id="sl-glow" min="10" max="60" value="28" data-mag /></label>
+      </div>
+      <div class="status" id="st-target">Target: None (Free move)</div>
+    </div>
+  </div>
+
+  <script>
+    const halo = document.getElementById("magnet-halo");
+    const tip = document.getElementById("cursor-tip");
+    const stTarget = document.getElementById("st-target");
+    const slPull = document.getElementById("sl-pull");
+    const slPad = document.getElementById("sl-pad");
+    const slGlow = document.getElementById("sl-glow");
+
+    let mode = "halo";
+    let mx = window.innerWidth / 2, my = window.innerHeight / 2;
+    let hx = mx, hy = my, hw = 36, hh = 36, hr = 18, hAlpha = 0;
+    let targetEl = null;
+
+    document.querySelectorAll(".mode-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        mode = b.dataset.mode;
+        document.querySelectorAll(".mode-btn").forEach(x => x.classList.toggle("active", x === b));
+      });
+    });
+
+    window.addEventListener("mousemove", e => {
+      mx = e.clientX; my = e.clientY;
+      targetEl = e.target.closest("[data-mag]");
+      tip.style.transform = `translate3d(${mx - 2}px, ${my - 2}px, 0)`;
+      if (targetEl) {
+        const label = (targetEl.textContent || targetEl.title || "Control").trim().slice(0, 28);
+        stTarget.textContent = `Snapped: ${label}  (${Math.round(targetEl.offsetWidth)}×${Math.round(targetEl.offsetHeight)} px)`;
+      } else {
+        stTarget.textContent = "Target: None (Free move)";
+      }
+    });
+
+    window.addEventListener("mousedown", e => {
+      const rp = document.createElement("div");
+      rp.className = "ripple";
+      rp.style.left = e.clientX + "px";
+      rp.style.top = e.clientY + "px";
+      rp.style.width = rp.style.height = "64px";
+      document.body.appendChild(rp);
+      setTimeout(() => rp.remove(), 500);
+    });
+
+    function tick() {
+      const pad = parseFloat(slPad.value);
+      const pull = parseFloat(slPull.value);
+      const glow = parseFloat(slGlow.value) / 100;
+
+      let tx = mx - 18, ty = my - 18, tw = 36, th = 36, tr = 18, ta = 0;
+      if (targetEl) {
+        const r = targetEl.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const ox = ((mx - cx) / Math.max(r.width, 1)) * pull;
+        const oy = ((my - cy) / Math.max(r.height, 1)) * pull;
+        tx = r.left - pad + ox;
+        ty = r.top - pad + oy;
+        tw = r.width + pad * 2;
+        th = r.height + pad * 2;
+        tr = Math.min(parseFloat(getComputedStyle(targetEl).borderRadius) + pad * 0.6, 20);
+        ta = 1;
+      }
+
+      const k = 0.24;
+      hx += (tx - hx) * k;
+      hy += (ty - hy) * k;
+      hw += (tw - hw) * k;
+      hh += (th - hh) * k;
+      hr += (tr - hr) * k;
+      hAlpha += (ta - hAlpha) * 0.22;
+
+      halo.style.opacity = hAlpha.toFixed(3);
+      halo.style.transform = `translate3d(${hx.toFixed(1)}px, ${hy.toFixed(1)}px, 0)`;
+      halo.style.width = hw.toFixed(1) + "px";
+      halo.style.height = hh.toFixed(1) + "px";
+      halo.style.borderRadius = hr.toFixed(1) + "px";
+
+      if (mode === "ipados" && targetEl) {
+        tip.style.opacity = "0";
+        halo.style.background = `radial-gradient(circle at ${mx - hx}px ${my - hy}px, rgba(108,140,255,${(glow + 0.14).toFixed(2)}), rgba(108,140,255,${(glow * 0.35).toFixed(2)}) 70%)`;
+        halo.style.border = `1.5px solid rgba(255,255,255,0.28)`;
+        halo.style.boxShadow = `0 0 28px rgba(108,140,255,${glow.toFixed(2)})`;
+      } else {
+        tip.style.opacity = "1";
+        halo.style.background = `rgba(108,140,255,${(glow * 0.25).toFixed(2)})`;
+        halo.style.border = `1.6px solid rgba(108,140,255,0.85)`;
+        halo.style.boxShadow = `0 0 24px rgba(108,140,255,${glow.toFixed(2)})`;
+      }
+
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

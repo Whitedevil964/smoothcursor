@@ -133,9 +133,25 @@ impl Renderer {
         phys: &CursorPhysics,
         shape: CursorShape,
         state: CursorState,
-        theme: Theme,
+        theme: &Theme,
     ) {
         self.pixmap.fill(Color::TRANSPARENT);
+
+        // Find My Cursor expanding radar rings
+        if phys.find_pulse > 0.01 {
+            if let Some(rp1) = circle_path(HALF, HALF, phys.find_radius.max(2.0)) {
+                let mut p = Paint::default();
+                p.set_color(to_color(theme.accent.with_alpha(phys.find_pulse * 0.85)));
+                p.anti_alias = true;
+                self.pixmap.stroke_path(&rp1, &p, &Stroke { width: 3.4, ..Stroke::default() }, Transform::identity(), None);
+            }
+            if let Some(rp2) = circle_path(HALF, HALF, (phys.find_radius * 0.65).max(2.0)) {
+                let mut p = Paint::default();
+                p.set_color(to_color(theme.accent2.with_alpha(phys.find_pulse * 0.72)));
+                p.anti_alias = true;
+                self.pixmap.stroke_path(&rp2, &p, &Stroke { width: 2.2, ..Stroke::default() }, Transform::identity(), None);
+            }
+        }
 
         // Soft ambient glow halo behind cursor tip
         if let Some(glow_path) = circle_path(HALF, HALF, 38.0) {
@@ -244,17 +260,18 @@ impl Renderer {
             .pre_scale(phys.scale * phys.stretch_x, phys.scale * phys.stretch_y);
 
         // Soft drop shadow
+        let dim = phys.lens_dim.clamp(0.18, 1.0);
         let shadow_xf = Transform::identity()
             .pre_translate(HALF, HALF + shadow_y)
             .pre_rotate(phys.lean_deg)
             .pre_scale(phys.scale * phys.stretch_x, phys.scale * phys.stretch_y);
         let mut shadow_paint = Paint::default();
-        shadow_paint.set_color(Color::from_rgba8(0, 0, 0, 95));
+        shadow_paint.set_color(Color::from_rgba8(0, 0, 0, (95.0 * dim) as u8));
         shadow_paint.anti_alias = true;
         self.draw_silhouette(shape, state, &shadow_paint, shadow_xf);
 
         // Draw active state pointer
-        self.draw_pointer(shape, state, theme, phys.time, main_xf);
+        self.draw_pointer(shape, state, theme, dim, phys.time, main_xf);
 
         // Convert RGBA premultiplied -> BGRA premultiplied for Windows UpdateLayeredWindow
         let src = self.pixmap.data();
@@ -293,17 +310,17 @@ impl Renderer {
         }
     }
 
-    fn draw_pointer(&mut self, shape: CursorShape, state: CursorState, theme: Theme, time: f32, xf: Transform) {
+    fn draw_pointer(&mut self, shape: CursorShape, state: CursorState, theme: &Theme, dim: f32, time: f32, xf: Transform) {
         let mut fill = Paint::default();
-        fill.set_color(to_color(theme.fill));
+        fill.set_color(to_color(theme.fill.with_alpha(dim)));
         fill.anti_alias = true;
 
         let mut stroke_paint = Paint::default();
-        stroke_paint.set_color(to_color(theme.stroke));
+        stroke_paint.set_color(to_color(theme.stroke.with_alpha(dim)));
         stroke_paint.anti_alias = true;
 
         let mut accent_paint = Paint::default();
-        accent_paint.set_color(to_color(theme.accent));
+        accent_paint.set_color(to_color(theme.accent.with_alpha(dim)));
         accent_paint.anti_alias = true;
 
         let stroke = Stroke {

@@ -1,12 +1,16 @@
 #![windows_subsystem = "windows"]
 
 mod config;
+mod persistence;
 mod physics;
 mod renderer;
+mod safety;
 mod settings_ui;
+mod smart_snap;
 mod tray;
 mod updater;
 
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::core::PCWSTR;
@@ -22,7 +26,7 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL,
-    VK_LBUTTON, VK_O, VK_P, VK_Q, VK_RBUTTON, VK_S, VK_T,
+    VK_F, VK_LBUTTON, VK_O, VK_P, VK_Q, VK_RBUTTON, VK_S, VK_T,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateCursor, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorInfo, GetCursorPos,
@@ -36,19 +40,21 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
-use config::{AppSettings, CursorState, THEMES};
+use config::CursorState;
 use physics::CursorPhysics;
 use renderer::{Renderer, HALF, SURFACE_SIZE};
 use settings_ui::{SettingsUi, UiAction};
+use smart_snap::SmartSnap;
 use tray::{TrayIcon, CMD_OPEN, CMD_QUIT, CMD_TOGGLE, WM_TRAYICON};
-
-static TRAY_EVENTS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 
 const HK_PAUSE: i32 = 1;
 const HK_SHAPE: i32 = 2;
 const HK_THEME: i32 = 3;
 const HK_QUIT: i32 = 4;
 const HK_PANEL: i32 = 5;
+const HK_FIND: i32 = 6;
+
+static TRAY_EVENTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -176,10 +182,30 @@ unsafe fn sync_native_visibility(
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let mut cfg = AppSettings::default();
+
+    // Crash-safe sibling watchdog mode: silently sleeps on parent PID and restores Windows cursor if hard-killed!
+    if let Some(pos) = args.iter().position(|a| a == "--watchdog") {
+        if let Some(pid_str) = args.get(pos + 1) {
+            if let Ok(pid) = pid_str.parse::<u32>() {
+                safety::run_watchdog(pid);
+            }
+        }
+        return;
+    }
+
+    // Spawn watchdog immediately before hiding any system cursor
+    safety::spawn_watchdog();
+
+    // Load persisted config.toml + built-in & custom themes/
+    let mut cfg = persistence::load_settings();
+    let themes = persistence::load_all_themes();
+    if cfg.theme_idx >= themes.len() {
+        cfg.theme_idx = 0;
+    }
     if args.iter().any(|a| a == "--show-native") {
         cfg.hide_native = false;
     }
+    let own_pid = std::process::id();
 
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -198,7 +224,6 @@ fn main() {
         };
         RegisterClassW(&wc);
 
-        let title = wide("Smooth Cursor");
         let ex_style = WS_EX_LAYERED
             | WS_EX_TRANSPARENT
             | WS_EX_TOPMOST
@@ -208,7 +233,7 @@ fn main() {
         let hwnd = CreateWindowExW(
             ex_style,
             PCWSTR(class_name.as_ptr()),
-            PCWSTR(title.as_ptr()),
+            PCWSTR(wide("Smooth Cursor").as_ptr()),
             WS_POPUP,
             0,
             0,
@@ -223,17 +248,17 @@ fn main() {
 
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
-        // Sleek clean translucent Control Panel UI + System Tray Icon
         let mut ui = SettingsUi::new(hinstance);
         let tray = TrayIcon::new(hinstance, hwnd);
+        let mut snap = SmartSnap::new(hinstance);
 
-        // Register global hotkeys
         let mods: HOT_KEY_MODIFIERS = MOD_CONTROL | MOD_ALT;
         let _ = RegisterHotKey(hwnd, HK_PAUSE, mods, VK_P.0 as u32);
         let _ = RegisterHotKey(hwnd, HK_SHAPE, mods, VK_S.0 as u32);
         let _ = RegisterHotKey(hwnd, HK_THEME, mods, VK_T.0 as u32);
         let _ = RegisterHotKey(hwnd, HK_QUIT, mods, VK_Q.0 as u32);
         let _ = RegisterHotKey(hwnd, HK_PANEL, mods, VK_O.0 as u32);
+        let _ = RegisterHotKey(hwnd, HK_FIND, mods, VK_F.0 as u32);
 
         let mut native_hidden = false;
         let mut handles = query_state_handles();
@@ -265,19 +290,24 @@ fn main() {
 
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
+        let mut last_pt = pt;
         let mut phys = CursorPhysics::new(pt.x as f32, pt.y as f32);
         let mut renderer = Renderer::new();
 
-        ui.draw(&cfg, 0.016);
-
-        let mut prev_l = false;
-        let mut prev_r = false;
+        let mut auto_pause_reason: Option<String> = None;
+        let mut last_safety_check = Instant::now();
         let mut last = Instant::now();
         let mut last_zorder = Instant::now();
         let mut last_ui_draw = Instant::now();
         let mut ui_dirty = false;
+        let mut idle_since = Instant::now();
         let mut running = true;
         let mut msg = MSG::default();
+
+        ui.draw(&cfg, &themes, auto_pause_reason.as_deref(), 0.016);
+
+        let mut prev_l = false;
+        let mut prev_r = false;
 
         while running {
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
@@ -287,24 +317,17 @@ fn main() {
                     match msg.wParam.0 as i32 {
                         HK_PAUSE => {
                             cfg.enabled = !cfg.enabled;
-                            sync_native_visibility(
-                                hinstance,
-                                cfg.enabled && cfg.hide_native,
-                                &mut native_hidden,
-                                &mut handles,
-                            );
-                            let _ = ShowWindow(
-                                hwnd,
-                                if cfg.enabled { SW_SHOWNOACTIVATE } else { SW_HIDE },
-                            );
+                            persistence::save_settings(&cfg);
                             ui_dirty = true;
                         }
                         HK_SHAPE => {
                             cfg.shape = cfg.shape.next();
+                            persistence::save_settings(&cfg);
                             ui_dirty = true;
                         }
                         HK_THEME => {
-                            cfg.theme_idx = (cfg.theme_idx + 1) % THEMES.len();
+                            cfg.theme_idx = (cfg.theme_idx + 1) % themes.len();
+                            persistence::save_settings(&cfg);
                             ui_dirty = true;
                         }
                         HK_PANEL => {
@@ -313,6 +336,10 @@ fn main() {
                             if next_vis {
                                 ui_dirty = true;
                             }
+                        }
+                        HK_FIND => {
+                            phys.trigger_find();
+                            idle_since = Instant::now();
                         }
                         HK_QUIT => {
                             running = false;
@@ -324,7 +351,7 @@ fn main() {
                 DispatchMessageW(&msg);
             }
 
-            // Handle System Tray clicks & context menu
+            // System Tray events
             let t_events: Vec<u32> = match TRAY_EVENTS.lock() {
                 Ok(mut q) => q.drain(..).collect(),
                 Err(_) => Vec::new(),
@@ -342,16 +369,7 @@ fn main() {
                             }
                             CMD_TOGGLE => {
                                 cfg.enabled = !cfg.enabled;
-                                sync_native_visibility(
-                                    hinstance,
-                                    cfg.enabled && cfg.hide_native,
-                                    &mut native_hidden,
-                                    &mut handles,
-                                );
-                                let _ = ShowWindow(
-                                    hwnd,
-                                    if cfg.enabled { SW_SHOWNOACTIVATE } else { SW_HIDE },
-                                );
+                                persistence::save_settings(&cfg);
                                 ui_dirty = true;
                             }
                             CMD_QUIT => {
@@ -363,53 +381,72 @@ fn main() {
                 }
             }
 
-            // Process Settings UI clicks/hover/slider
-            let (ui_action, hover_dirty) = ui.process_events(&mut cfg);
+            // Settings UI events
+            let (ui_action, hover_dirty) = ui.process_events(&mut cfg, &themes);
             if hover_dirty {
                 ui_dirty = true;
             }
             match ui_action {
                 UiAction::Changed => {
-                    sync_native_visibility(
-                        hinstance,
-                        cfg.enabled && cfg.hide_native,
-                        &mut native_hidden,
-                        &mut handles,
-                    );
-                    let _ = ShowWindow(
-                        hwnd,
-                        if cfg.enabled { SW_SHOWNOACTIVATE } else { SW_HIDE },
-                    );
+                    persistence::save_settings(&cfg);
                     ui_dirty = true;
                 }
-                UiAction::Hide => {
-                    ui.set_visible(false);
-                }
-                UiAction::Quit => {
-                    running = false;
-                }
+                UiAction::Hide => ui.set_visible(false),
+                UiAction::Quit => running = false,
                 UiAction::None => {}
             }
 
+            // Check Game / Fullscreen / Exclusion list every 450ms (~0% CPU)
+            if last_safety_check.elapsed() >= Duration::from_millis(450) {
+                let next_reason = if cfg.enabled {
+                    safety::should_auto_pause(&cfg, own_pid)
+                } else {
+                    None
+                };
+                if next_reason != auto_pause_reason {
+                    auto_pause_reason = next_reason;
+                    ui_dirty = true;
+                }
+                last_safety_check = Instant::now();
+            }
+
+            let active = cfg.enabled && auto_pause_reason.is_none();
+            sync_native_visibility(
+                hinstance,
+                active && cfg.hide_native,
+                &mut native_hidden,
+                &mut handles,
+            );
+            let _ = ShowWindow(hwnd, if active { SW_SHOWNOACTIVATE } else { SW_HIDE });
+
             let ui_elapsed = last_ui_draw.elapsed();
             if ui.visible && (ui_dirty || ui_elapsed >= Duration::from_millis(33)) {
-                ui.draw(&cfg, ui_elapsed.as_secs_f32());
+                ui.draw(&cfg, &themes, auto_pause_reason.as_deref(), ui_elapsed.as_secs_f32());
                 ui_dirty = false;
                 last_ui_draw = Instant::now();
             }
 
             let now = Instant::now();
-            let dt = (now - last).as_secs_f32();
+            let dt = (now - last).as_secs_f32().clamp(0.001, 0.033);
             last = now;
 
-            if !cfg.enabled {
-                std::thread::sleep(Duration::from_millis(24));
+            if !active {
+                let _ = snap.update(false, cfg.snap_mode, &themes[cfg.theme_idx], 0.0, 0.0, dt);
+                std::thread::sleep(Duration::from_millis(45));
                 continue;
             }
 
             let _ = GetCursorPos(&mut pt);
             let cur_l = (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0;
             let cur_r = (GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16 & 0x8000) != 0;
+
+            let moved = pt.x != last_pt.x || pt.y != last_pt.y;
+            let clicked = (cur_l && !prev_l) || (cur_r && !prev_r) || (!cur_l && prev_l) || (!cur_r && prev_r);
+            last_pt = pt;
+
+            if moved || clicked {
+                idle_since = Instant::now();
+            }
 
             if cur_l && !prev_l {
                 phys.trigger_click(false, &cfg);
@@ -427,40 +464,51 @@ fn main() {
             let state = detect_cursor_state(handles.0, handles.1, handles.2, handles.3);
             phys.update(pt.x as f32, pt.y as f32, state, &cfg, dt);
 
-            renderer.render(&phys, cfg.shape, state, THEMES[cfg.theme_idx]);
+            let th = &themes[cfg.theme_idx];
+            let lens_active = snap.update(cfg.smart_snap, cfg.snap_mode, th, phys.cur_x, phys.cur_y, dt);
+            let target_dim = if lens_active { 0.25 } else { 1.0 };
+            phys.lens_dim += (target_dim - phys.lens_dim) * (1.0 - (-18.0 * dt).exp());
 
-            let byte_len = renderer.bgra_buf.len();
-            std::ptr::copy_nonoverlapping(renderer.bgra_buf.as_ptr(), bits_ptr as *mut u8, byte_len);
+            // True Idle Sleep: skip redraw completely when resting & breathing is OFF (~0.0% CPU!)
+            let deep_idle = idle_since.elapsed() > Duration::from_millis(280)
+                && !phys.is_animating()
+                && !cfg.idle_breath
+                && state != CursorState::Wait;
 
-            let dst_pt = POINT {
-                x: (phys.cur_x - HALF) as i32,
-                y: (phys.cur_y - HALF) as i32,
-            };
-            let win_size = SIZE {
-                cx: SURFACE_SIZE as i32,
-                cy: SURFACE_SIZE as i32,
-            };
-            let src_pt = POINT { x: 0, y: 0 };
-            let blend = BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                BlendFlags: 0,
-                SourceConstantAlpha: 255,
-                AlphaFormat: AC_SRC_ALPHA as u8,
-            };
-            let _ = UpdateLayeredWindow(
-                hwnd,
-                screen_dc,
-                Some(&dst_pt),
-                Some(&win_size),
-                mem_dc,
-                Some(&src_pt),
-                COLORREF(0),
-                Some(&blend),
-                ULW_ALPHA,
-            );
+            if !deep_idle {
+                renderer.render(&phys, cfg.shape, state, th);
+                std::ptr::copy_nonoverlapping(renderer.bgra_buf.as_ptr(), bits_ptr as *mut u8, renderer.bgra_buf.len());
 
-            // Keep overlay strictly above Smooth taskbar, pill/oval, Start, Alt+Tab & toast notifications
-            if last_zorder.elapsed() >= Duration::from_millis(8) {
+                let dst_pt = POINT {
+                    x: (phys.cur_x - HALF) as i32,
+                    y: (phys.cur_y - HALF) as i32,
+                };
+                let win_size = SIZE {
+                    cx: SURFACE_SIZE as i32,
+                    cy: SURFACE_SIZE as i32,
+                };
+                let src_pt = POINT { x: 0, y: 0 };
+                let blend = BLENDFUNCTION {
+                    BlendOp: AC_SRC_OVER as u8,
+                    BlendFlags: 0,
+                    SourceConstantAlpha: 255,
+                    AlphaFormat: AC_SRC_ALPHA as u8,
+                };
+                let _ = UpdateLayeredWindow(
+                    hwnd,
+                    screen_dc,
+                    Some(&dst_pt),
+                    Some(&win_size),
+                    mem_dc,
+                    Some(&src_pt),
+                    COLORREF(0),
+                    Some(&blend),
+                    ULW_ALPHA,
+                );
+            }
+
+            // Keep overlay strictly above taskbars, Smooth shell, Alt+Tab & toast notifications
+            if last_zorder.elapsed() >= Duration::from_millis(10) {
                 let _ = SetWindowPos(
                     hwnd,
                     HWND_TOPMOST,
@@ -473,10 +521,12 @@ fn main() {
                 last_zorder = Instant::now();
             }
 
-            let sleep_ms = if phys.is_animating() || state == CursorState::Wait {
+            let sleep_ms = if deep_idle {
+                24
+            } else if phys.is_animating() || state == CursorState::Wait || moved {
                 4
             } else {
-                24
+                20
             };
             std::thread::sleep(Duration::from_millis(sleep_ms));
         }
@@ -489,6 +539,7 @@ fn main() {
         let _ = UnregisterHotKey(hwnd, HK_THEME);
         let _ = UnregisterHotKey(hwnd, HK_QUIT);
         let _ = UnregisterHotKey(hwnd, HK_PANEL);
+        let _ = UnregisterHotKey(hwnd, HK_FIND);
         SelectObject(mem_dc, old_obj);
         let _ = DeleteObject(hbitmap);
         let _ = DeleteDC(mem_dc);
