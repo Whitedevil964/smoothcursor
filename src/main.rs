@@ -4,6 +4,7 @@ mod config;
 mod physics;
 mod renderer;
 mod settings_ui;
+mod tray;
 mod updater;
 
 use std::time::{Duration, Instant};
@@ -30,14 +31,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_SIZEWE, IDC_WAIT, MSG, OCR_APPSTARTING, OCR_HAND,
     OCR_IBEAM, OCR_NORMAL, OCR_SIZENESW, OCR_SIZENS, OCR_SIZENWSE, OCR_SIZEWE, OCR_WAIT,
     PM_REMOVE, SPIF_SENDCHANGE, SPI_SETCURSORS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_DESTROY, WM_HOTKEY, WM_QUIT, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_DESTROY, WM_HOTKEY, WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP, WM_QUIT, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use config::{AppSettings, CursorState, THEMES};
 use physics::CursorPhysics;
 use renderer::{Renderer, HALF, SURFACE_SIZE};
 use settings_ui::{SettingsUi, UiAction};
+use tray::{TrayIcon, CMD_OPEN, CMD_QUIT, CMD_TOGGLE, WM_TRAYICON};
+
+static TRAY_EVENTS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 
 const HK_PAUSE: i32 = 1;
 const HK_SHAPE: i32 = 2;
@@ -108,6 +113,15 @@ unsafe extern "system" fn wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if msg == WM_TRAYICON {
+        let ev = (lparam.0 & 0xFFFF) as u32;
+        if ev == WM_LBUTTONUP || ev == WM_LBUTTONDBLCLK || ev == WM_RBUTTONUP {
+            if let Ok(mut q) = TRAY_EVENTS.lock() {
+                q.push(ev);
+            }
+        }
+        return LRESULT(0);
+    }
     if msg == WM_DESTROY || msg == 0x0011 /* WM_QUERYENDSESSION */ || msg == 0x0016 /* WM_ENDSESSION */ {
         restore_native_cursors();
         return LRESULT(0);
@@ -209,8 +223,9 @@ fn main() {
 
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
-        // Sleek dark-mode Control Panel UI
+        // Sleek clean translucent Control Panel UI + System Tray Icon
         let mut ui = SettingsUi::new(hinstance);
+        let tray = TrayIcon::new(hinstance, hwnd);
 
         // Register global hotkeys
         let mods: HOT_KEY_MODIFIERS = MOD_CONTROL | MOD_ALT;
@@ -307,6 +322,45 @@ fn main() {
                 }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
+            }
+
+            // Handle System Tray clicks & context menu
+            let t_events: Vec<u32> = match TRAY_EVENTS.lock() {
+                Ok(mut q) => q.drain(..).collect(),
+                Err(_) => Vec::new(),
+            };
+            for ev in t_events {
+                if ev == WM_LBUTTONUP || ev == WM_LBUTTONDBLCLK {
+                    ui.set_visible(true);
+                    ui_dirty = true;
+                } else if ev == WM_RBUTTONUP {
+                    if let Some(cmd) = tray.show_menu(cfg.enabled) {
+                        match cmd {
+                            CMD_OPEN => {
+                                ui.set_visible(true);
+                                ui_dirty = true;
+                            }
+                            CMD_TOGGLE => {
+                                cfg.enabled = !cfg.enabled;
+                                sync_native_visibility(
+                                    hinstance,
+                                    cfg.enabled && cfg.hide_native,
+                                    &mut native_hidden,
+                                    &mut handles,
+                                );
+                                let _ = ShowWindow(
+                                    hwnd,
+                                    if cfg.enabled { SW_SHOWNOACTIVATE } else { SW_HIDE },
+                                );
+                                ui_dirty = true;
+                            }
+                            CMD_QUIT => {
+                                running = false;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
             }
 
             // Process Settings UI clicks/hover/slider
