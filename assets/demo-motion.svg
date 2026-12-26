@@ -1,69 +1,114 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0e1118"/>
-      <stop offset="100%" stop-color="#151923"/>
+      <stop offset="0%" stop-color="#0d1017"/>
+      <stop offset="100%" stop-color="#141925"/>
     </linearGradient>
-    <linearGradient id="pathGlow" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#6c8cff" stop-opacity="0.12"/>
-      <stop offset="50%" stop-color="#6c8cff" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#f2f4f8" stop-opacity="0.85"/>
+    <radialGradient id="ambient" cx="0.5" cy="0.5" r="0.6">
+      <stop offset="0%" stop-color="#6c8cff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#6c8cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="indigoBtn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6c8cff"/>
+      <stop offset="100%" stop-color="#4e6ef2"/>
     </linearGradient>
+    <filter id="cardSh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
   </defs>
 
-  <rect width="960" height="320" rx="20" fill="url(#bg)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+  <rect width="960" height="360" rx="22" fill="url(#bg)" stroke="rgba(255,255,255,0.10)" stroke-width="1.2"/>
+  <rect width="960" height="360" rx="22" fill="url(#ambient)"/>
 
   <!-- Subtle dot grid -->
-  <g fill="#ffffff" opacity="0.10">
-    <circle cx="80" cy="64" r="1.2"/><circle cx="160" cy="64" r="1.2"/><circle cx="240" cy="64" r="1.2"/><circle cx="320" cy="64" r="1.2"/><circle cx="400" cy="64" r="1.2"/><circle cx="480" cy="64" r="1.2"/><circle cx="560" cy="64" r="1.2"/><circle cx="640" cy="64" r="1.2"/><circle cx="720" cy="64" r="1.2"/><circle cx="800" cy="64" r="1.2"/><circle cx="880" cy="64" r="1.2"/>
-    <circle cx="80" cy="128" r="1.2"/><circle cx="160" cy="128" r="1.2"/><circle cx="240" cy="128" r="1.2"/><circle cx="320" cy="128" r="1.2"/><circle cx="400" cy="128" r="1.2"/><circle cx="480" cy="128" r="1.2"/><circle cx="560" cy="128" r="1.2"/><circle cx="640" cy="128" r="1.2"/><circle cx="720" cy="128" r="1.2"/><circle cx="800" cy="128" r="1.2"/><circle cx="880" cy="128" r="1.2"/>
-    <circle cx="80" cy="192" r="1.2"/><circle cx="160" cy="192" r="1.2"/><circle cx="240" cy="192" r="1.2"/><circle cx="320" cy="192" r="1.2"/><circle cx="400" cy="192" r="1.2"/><circle cx="480" cy="192" r="1.2"/><circle cx="560" cy="192" r="1.2"/><circle cx="640" cy="192" r="1.2"/><circle cx="720" cy="192" r="1.2"/><circle cx="800" cy="192" r="1.2"/><circle cx="880" cy="192" r="1.2"/>
-    <circle cx="80" cy="256" r="1.2"/><circle cx="160" cy="256" r="1.2"/><circle cx="240" cy="256" r="1.2"/><circle cx="320" cy="256" r="1.2"/><circle cx="400" cy="256" r="1.2"/><circle cx="480" cy="256" r="1.2"/><circle cx="560" cy="256" r="1.2"/><circle cx="640" cy="256" r="1.2"/><circle cx="720" cy="256" r="1.2"/><circle cx="800" cy="256" r="1.2"/><circle cx="880" cy="256" r="1.2"/>
+  <g fill="#ffffff" opacity="0.08">
+    <circle cx="96" cy="72" r="1.2"/><circle cx="192" cy="72" r="1.2"/><circle cx="288" cy="72" r="1.2"/><circle cx="384" cy="72" r="1.2"/><circle cx="480" cy="72" r="1.2"/><circle cx="576" cy="72" r="1.2"/><circle cx="672" cy="72" r="1.2"/><circle cx="768" cy="72" r="1.2"/><circle cx="864" cy="72" r="1.2"/>
+    <circle cx="96" cy="144" r="1.2"/><circle cx="192" cy="144" r="1.2"/><circle cx="288" cy="144" r="1.2"/><circle cx="384" cy="144" r="1.2"/><circle cx="480" cy="144" r="1.2"/><circle cx="576" cy="144" r="1.2"/><circle cx="672" cy="144" r="1.2"/><circle cx="768" cy="144" r="1.2"/><circle cx="864" cy="144" r="1.2"/>
+    <circle cx="96" cy="216" r="1.2"/><circle cx="192" cy="216" r="1.2"/><circle cx="288" cy="216" r="1.2"/><circle cx="384" cy="216" r="1.2"/><circle cx="480" cy="216" r="1.2"/><circle cx="576" cy="216" r="1.2"/><circle cx="672" cy="216" r="1.2"/><circle cx="768" cy="216" r="1.2"/><circle cx="864" cy="216" r="1.2"/>
+    <circle cx="96" cy="288" r="1.2"/><circle cx="192" cy="288" r="1.2"/><circle cx="288" cy="288" r="1.2"/><circle cx="384" cy="288" r="1.2"/><circle cx="480" cy="288" r="1.2"/><circle cx="576" cy="288" r="1.2"/><circle cx="672" cy="288" r="1.2"/><circle cx="768" cy="288" r="1.2"/><circle cx="864" cy="288" r="1.2"/>
   </g>
 
-  <text x="34" y="42" fill="#f2f4f8" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600">Live Motion Preview</text>
-  <text x="34" y="61" fill="#9aa3b2" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5">Contrail Line Trail · Glider Heading Rotation · Click Ripples · 0 ms Tip Sync</text>
+  <!-- Realistic Mini App Card -->
+  <g transform="translate(190, 74)" filter="url(#cardSh)">
+    <rect width="580" height="212" rx="18" fill="#171b24" fill-opacity="0.95" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+    <!-- Window dots -->
+    <circle cx="24" cy="24" r="5" fill="#e06c75" opacity="0.85"/>
+    <circle cx="42" cy="24" r="5" fill="#e5c07b" opacity="0.85"/>
+    <circle cx="60" cy="24" r="5" fill="#4fb286" opacity="0.85"/>
+    <text x="82" y="29" fill="#9aa3b2" font-family="Segoe UI, sans-serif" font-size="12" font-weight="500">Workspace — Smooth Cursor Demo</text>
+    <line x1="0" y1="46" x2="580" y2="46" stroke="rgba(255,255,255,0.07)"/>
 
-  <!-- Target click button inside motion loop -->
-  <rect x="410" y="136" width="140" height="48" rx="14" fill="rgba(108,140,255,0.14)" stroke="rgba(108,140,255,0.55)" stroke-width="1.5"/>
-  <text x="480" y="165" text-anchor="middle" fill="#f2f4f8" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">Hover &amp; Click</text>
+    <!-- Search Input (highlights at t=0.45..0.60) -->
+    <rect x="28" y="72" width="330" height="44" rx="11" fill="#11151d" stroke="rgba(255,255,255,0.12)" stroke-width="1.3">
+      <animate attributeName="stroke" values="rgba(255,255,255,0.12);rgba(255,255,255,0.12);#6c8cff;#6c8cff;rgba(255,255,255,0.12)" keyTimes="0;0.40;0.46;0.60;0.68" dur="6s" repeatCount="indefinite"/>
+    </rect>
+    <text x="48" y="99" fill="#7c8799" font-family="Segoe UI, sans-serif" font-size="13">Search projects, files, commands...</text>
 
-  <!-- Pulsing ripple around button center -->
-  <circle cx="480" cy="160" r="10" fill="none" stroke="#6c8cff" stroke-width="2" opacity="0">
-    <animate attributeName="r" values="8;54;54" keyTimes="0;0.32;1" dur="4.2s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0.85;0;0" keyTimes="0;0.32;1" dur="4.2s" repeatCount="indefinite"/>
+    <!-- Primary Action Button (pulses on click at t=0.22) -->
+    <g>
+      <rect x="378" y="72" width="174" height="44" rx="11" fill="url(#indigoBtn)">
+        <animate attributeName="opacity" values="1;1;0.82;1;1" keyTimes="0;0.19;0.22;0.28;1" dur="6s" repeatCount="indefinite"/>
+      </rect>
+      <text x="465" y="99" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="600">Export Build</text>
+    </g>
+
+    <!-- Toggle Row -->
+    <rect x="28" y="138" width="524" height="50" rx="12" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.08)"/>
+    <text x="48" y="168" fill="#f2f4f8" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="500">Hardware-synced smooth trail</text>
+    <!-- Switch track -->
+    <rect x="484" y="150" width="48" height="26" rx="13" fill="#383e4a">
+      <animate attributeName="fill" values="#383e4a;#383e4a;#4fb286;#4fb286;#383e4a" keyTimes="0;0.74;0.79;0.94;1" dur="6s" repeatCount="indefinite"/>
+    </rect>
+    <!-- Switch knob -->
+    <circle cx="497" cy="163" r="9.5" fill="#f5f7fc">
+      <animate attributeName="cx" values="497;497;519;519;497" keyTimes="0;0.74;0.79;0.94;1" dur="6s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- Click Ripple #1 on "Export Build" button (655, 168) -->
+  <circle cx="655" cy="168" r="6" fill="none" stroke="#b4c8ff" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="6;44;44" keyTimes="0;0.14;1" dur="6s" begin="1.25s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.9;0;0" keyTimes="0;0.14;1" dur="6s" begin="1.25s" repeatCount="indefinite"/>
   </circle>
-  <circle cx="480" cy="160" r="6" fill="none" stroke="#4fb286" stroke-width="1.6" opacity="0">
-    <animate attributeName="r" values="6;36;36" keyTimes="0;0.28;1" dur="4.2s" begin="0.12s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0.7;0;0" keyTimes="0;0.28;1" dur="4.2s" begin="0.12s" repeatCount="indefinite"/>
+
+  <!-- Click Ripple #2 on "Search" bar (370, 168) -->
+  <circle cx="370" cy="168" r="5" fill="none" stroke="#6c8cff" stroke-width="2" opacity="0">
+    <animate attributeName="r" values="5;36;36" keyTimes="0;0.12;1" dur="6s" begin="2.7s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.85;0;0" keyTimes="0;0.12;1" dur="6s" begin="2.7s" repeatCount="indefinite"/>
   </circle>
 
-  <!-- Faint figure-8 contrail track -->
-  <path id="flight" d="M180 160 C180 78, 360 78, 480 160 C600 242, 780 242, 780 160 C780 78, 600 78, 480 160 C360 242, 180 242, 180 160 Z"
-        fill="none" stroke="rgba(108,140,255,0.12)" stroke-width="2"/>
+  <!-- Click Ripple #3 on Toggle switch (698, 237) -->
+  <circle cx="698" cy="237" r="5" fill="none" stroke="#4fb286" stroke-width="2.2" opacity="0">
+    <animate attributeName="r" values="5;40;40" keyTimes="0;0.14;1" dur="6s" begin="4.55s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.9;0;0" keyTimes="0;0.14;1" dur="6s" begin="4.55s" repeatCount="indefinite"/>
+  </circle>
 
-  <!-- Animated airplane-contrail glowing ribbon -->
-  <path d="M180 160 C180 78, 360 78, 480 160 C600 242, 780 242, 780 160 C780 78, 600 78, 480 160 C360 242, 180 242, 180 160 Z"
-        fill="none" stroke="#6c8cff" stroke-width="10" stroke-linecap="round" opacity="0.28"
-        stroke-dasharray="190 1300">
-    <animate attributeName="stroke-dashoffset" from="190" to="-1300" dur="4.2s" repeatCount="indefinite"/>
-  </path>
-  <path d="M180 160 C180 78, 360 78, 480 160 C600 242, 780 242, 780 160 C780 78, 600 78, 480 160 C360 242, 180 242, 180 160 Z"
-        fill="none" stroke="#f2f4f8" stroke-width="3.2" stroke-linecap="round" opacity="0.88"
-        stroke-dasharray="130 1360">
-    <animate attributeName="stroke-dashoffset" from="130" to="-1360" dur="4.2s" repeatCount="indefinite"/>
-  </path>
-
-  <!-- Animated Glider Cursor following figure-8 path with auto-rotation -->
+  <!-- Soft trailing shadow glow behind cursor -->
   <g>
-    <animateMotion dur="4.2s" repeatCount="indefinite" rotate="auto">
-      <mpath href="#flight"/>
-    </animateMotion>
-    <g transform="rotate(90) scale(1.15)">
-      <path d="M0 -18 L12 10 L0 4 L-12 10 Z" fill="#f5f7fc"/>
-      <path d="M0 -18 L0 4 L-12 10 Z" fill="#6c8cff"/>
+    <animateMotion dur="6s" repeatCount="indefinite"
+      path="M280,270 C360,210 520,165 655,168 C655,168 655,168 655,168 C560,130 460,135 370,168 C370,168 370,168 370,168 C470,220 580,250 698,237 C698,237 698,237 698,237 C560,300 400,310 280,270"
+      keyPoints="0;0.33;0.33;0.54;0.54;0.78;0.78;1"
+      keyTimes="0;0.19;0.27;0.43;0.55;0.73;0.84;1"
+      calcMode="spline"
+      keySplines="0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1"/>
+    <circle cx="0" cy="0" r="24" fill="#6c8cff" opacity="0.20"/>
+  </g>
+
+  <!-- Crisp Animated Vector Cursor (Press bounce + subtle lean!) -->
+  <g>
+    <animateMotion dur="6s" repeatCount="indefinite"
+      path="M280,270 C360,210 520,165 655,168 C655,168 655,168 655,168 C560,130 460,135 370,168 C370,168 370,168 370,168 C470,220 580,250 698,237 C698,237 698,237 698,237 C560,300 400,310 280,270"
+      keyPoints="0;0.33;0.33;0.54;0.54;0.78;0.78;1"
+      keyTimes="0;0.19;0.27;0.43;0.55;0.73;0.84;1"
+      calcMode="spline"
+      keySplines="0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1"/>
+    <g>
+      <animateTransform attributeName="transform" type="rotate"
+        values="0;11;0;-10;0;10;0;-8;0"
+        keyTimes="0;0.11;0.19;0.35;0.43;0.64;0.73;0.90;1"
+        dur="6s" repeatCount="indefinite"/>
+      <path d="M0 0 L0 26 L7 19.5 L12 30 L16 28 L11 17.5 L20 17 Z"
+            fill="#14161b" stroke="#f5f7fc" stroke-width="2.1" stroke-linejoin="round"/>
     </g>
   </g>
-
-  <text x="926" y="294" text-anchor="end" fill="#4fb286" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">240 Hz Sync · ~0.5 MB Native Rust</text>
 </svg>
