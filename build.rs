@@ -4,6 +4,6 @@ fn main() {
         res.set_icon("assets/app-icon.ico");
         res.set("ProductName", "Smooth Cursor");
         res.set("FileDescription", "Live animated cursor engine for Windows 11");
-        let _ = res.compile();
+        res.compile().expect("Failed to embed app-icon.ico into executable");
     }
 }

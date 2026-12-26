@@ -14,10 +14,11 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetCursorPos, LoadCursorW, RegisterClassW, SendMessageW,
-    SetLayeredWindowAttributes, ShowWindow, HTCAPTION, IDC_ARROW, LWA_ALPHA, SW_HIDE, SW_MINIMIZE,
-    SW_SHOW, WM_CLOSE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT,
-    WNDCLASSW, WS_EX_LAYERED, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, GetCursorPos, LoadCursorW, LoadImageW, RegisterClassW,
+    SendMessageW, SetLayeredWindowAttributes, ShowWindow, HTCAPTION, ICON_BIG, ICON_SMALL,
+    IDC_ARROW, IMAGE_ICON, LR_DEFAULTSIZE, LWA_ALPHA, SW_HIDE, SW_MINIMIZE, SW_SHOW, WM_CLOSE,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT, WM_SETICON, WNDCLASSW,
+    WS_EX_LAYERED, WS_POPUP,
 };
 
 use crate::config::{AppSettings, CursorShape, Rgba, THEMES};
@@ -461,11 +462,24 @@ unsafe fn centered_position() -> (i32, i32) {
 impl SettingsUi {
     pub unsafe fn new(hinstance: HINSTANCE) -> Self {
         let class_name = wide("SmoothCursorCleanClass");
+        // Load embedded app icon (resource ID 1 set by winresource/build.rs)
+        let app_icon = LoadImageW(
+            hinstance,
+            PCWSTR(1 as *const u16),
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE,
+        )
+        .ok()
+        .map(|h| windows::Win32::UI::WindowsAndMessaging::HICON(h.0));
+
         let wc = WNDCLASSW {
             lpfnWndProc: Some(ui_wnd_proc),
             hInstance: hinstance,
             lpszClassName: PCWSTR(class_name.as_ptr()),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            hIcon: app_icon.unwrap_or_default(),
             ..Default::default()
         };
         RegisterClassW(&wc);
@@ -489,6 +503,10 @@ impl SettingsUi {
         .expect("Failed to create Smooth Cursor UI");
 
         // Clean frosted translucent glass opacity (87% — wallpaper subtly shines through)
+        if let Some(ico) = app_icon {
+            let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(ico.0 as isize));
+            let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(ico.0 as isize));
+        }
         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 222, LWA_ALPHA);
         let rgn = CreateRoundRectRgn(0, 0, UI_W + 1, UI_H + 1, 20, 20);
         let _ = SetWindowRgn(hwnd, rgn, true);
@@ -691,20 +709,45 @@ impl SettingsUi {
         // Header divider
         fill_rr(&mut self.pixmap, RectF::new(28.0, 74.0, UI_W as f32 - 56.0, 1.0), 0.0, BORDER_SUBTLE);
 
-        // Minimal clean logo mark
-        fill_rr(&mut self.pixmap, RectF::new(28.0, 20.0, 34.0, 34.0), 10.0, ACCENT.with_alpha(0.18));
-        stroke_rr(&mut self.pixmap, RectF::new(28.0, 20.0, 34.0, 34.0), 10.0, ACCENT.with_alpha(0.55), 1.2);
-        draw_shape_glyph(
-            &mut self.pixmap,
-            CursorShape::Classic,
-            45.0,
-            37.0,
-            0.66,
-            Rgba::new(242, 244, 248, 255),
-            Rgba::new(20, 22, 27, 255),
-            ACCENT,
-            0.0,
-        );
+        // Exact matching Smooth Cursor Fusion Logo Mark (tile + ripple + contrail + Split Wing arrow + spark)
+        fill_rr(&mut self.pixmap, RectF::new(26.0, 18.0, 38.0, 38.0), 11.0, Rgba::new(28, 34, 48, 255));
+        stroke_rr(&mut self.pixmap, RectF::new(26.0, 18.0, 38.0, 38.0), 11.0, ACCENT.with_alpha(0.65), 1.3);
+        stroke_circle(&mut self.pixmap, 37.0, 27.0, 5.2, ACCENT.with_alpha(0.45), 1.1);
+        // Contrail arc
+        let mut apb = PathBuilder::new();
+        apb.move_to(33.0, 47.0);
+        apb.cubic_to(38.0, 45.0, 43.0, 40.0, 46.0, 33.0);
+        if let Some(ap) = apb.finish() {
+            let mut apaint = Paint::default();
+            apaint.set_color(Color::from_rgba8(147, 180, 255, 190));
+            apaint.anti_alias = true;
+            self.pixmap.stroke_path(&ap, &apaint, &Stroke { width: 1.9, line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None);
+        }
+        // Upper Ivory Wing
+        let mut up = PathBuilder::new();
+        up.move_to(36.0, 26.0);
+        up.line_to(55.0, 37.0);
+        up.line_to(45.0, 39.0);
+        up.close();
+        if let Some(p) = up.finish() {
+            let mut fp = Paint::default();
+            fp.set_color(Color::from_rgba8(245, 247, 252, 255));
+            fp.anti_alias = true;
+            self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None);
+        }
+        // Lower Indigo Wing
+        let mut lo = PathBuilder::new();
+        lo.move_to(36.0, 26.0);
+        lo.line_to(45.0, 39.0);
+        lo.line_to(41.5, 49.0);
+        lo.close();
+        if let Some(p) = lo.finish() {
+            let mut fp = Paint::default();
+            fp.set_color(Color::from_rgba8(108, 140, 255, 255));
+            fp.anti_alias = true;
+            self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None);
+        }
+        fill_circle(&mut self.pixmap, 54.0, 27.5, 1.8, Rgba::new(139, 166, 255, 255));
 
         // Running / Paused Pill Button
         let st_col = if cfg.enabled { SAGE } else { Rgba::new(148, 163, 184, 255) };
