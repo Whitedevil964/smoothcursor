@@ -15,8 +15,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetCursorPos, LoadCursorW, LoadImageW, RegisterClassW,
-    SendMessageW, SetLayeredWindowAttributes, ShowWindow, HTCAPTION, ICON_BIG, ICON_SMALL,
-    IDC_ARROW, IMAGE_ICON, LR_DEFAULTSIZE, LWA_ALPHA, SW_HIDE, SW_MINIMIZE, SW_SHOW, WM_CLOSE,
+    SendMessageW, SetLayeredWindowAttributes, ShowWindow, HICON, HTCAPTION, ICON_BIG, ICON_SMALL,
+    IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LWA_ALPHA, SW_HIDE, SW_MINIMIZE, SW_SHOW, WM_CLOSE,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT, WM_SETICON, WNDCLASSW,
     WS_EX_LAYERED, WS_POPUP,
 };
@@ -462,24 +462,34 @@ unsafe fn centered_position() -> (i32, i32) {
 impl SettingsUi {
     pub unsafe fn new(hinstance: HINSTANCE) -> Self {
         let class_name = wide("SmoothCursorCleanClass");
-        // Load embedded app icon (resource ID 1 set by winresource/build.rs)
-        let app_icon = LoadImageW(
+        // Load crisp multi-size embedded app icon (resource ID 1 set by winresource/build.rs)
+        let icon_big = LoadImageW(
             hinstance,
             PCWSTR(1 as *const u16),
             IMAGE_ICON,
-            0,
-            0,
-            LR_DEFAULTSIZE,
+            32,
+            32,
+            LR_DEFAULTCOLOR,
         )
         .ok()
-        .map(|h| windows::Win32::UI::WindowsAndMessaging::HICON(h.0));
+        .map(|h| HICON(h.0));
+        let icon_small = LoadImageW(
+            hinstance,
+            PCWSTR(1 as *const u16),
+            IMAGE_ICON,
+            16,
+            16,
+            LR_DEFAULTCOLOR,
+        )
+        .ok()
+        .map(|h| HICON(h.0));
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(ui_wnd_proc),
             hInstance: hinstance,
             lpszClassName: PCWSTR(class_name.as_ptr()),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            hIcon: app_icon.unwrap_or_default(),
+            hIcon: icon_big.unwrap_or_default(),
             ..Default::default()
         };
         RegisterClassW(&wc);
@@ -503,8 +513,10 @@ impl SettingsUi {
         .expect("Failed to create Smooth Cursor UI");
 
         // Clean frosted translucent glass opacity (87% — wallpaper subtly shines through)
-        if let Some(ico) = app_icon {
+        if let Some(ico) = icon_big {
             let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(ico.0 as isize));
+        }
+        if let Some(ico) = icon_small {
             let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(ico.0 as isize));
         }
         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 222, LWA_ALPHA);
