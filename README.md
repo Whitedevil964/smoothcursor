@@ -1,57 +1,95 @@
 <p align="center">
-  <img src="./assets/app-icon.png" width="112" height="112" alt="Smooth Cursor Icon" />
+  <img src="./assets/app-icon.png" width="112" height="112" alt="Smooth Cursor Logo" />
 </p>
 
 <h1 align="center">Smooth Cursor</h1>
 
 <p align="center">
-  <strong>A buttery-smooth, live animated cursor engine for Windows 11 — written in pure Rust.</strong><br/>
-  Single native executable · <strong>~0.5 MB</strong> · Zero Electron / WebView2 · <strong>0 ms tip latency</strong> · Auto-restores your default Windows cursor safely.
+  <strong>A live, zero-latency animated cursor engine for Windows 11 — written in pure Rust.</strong><br/>
+  Motion-graphics pointer physics, airplane-contrail trails, click ripples, and a clean translucent studio UI in a single <strong>~0.5 MB</strong> native executable.
 </p>
 
-![Smooth Cursor Animated States](./assets/cursor-states.svg)
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/badge/version-v0.1.0-6c8cff?style=flat-square" />
+  <img alt="Rust" src="https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square&logo=rust&logoColor=white" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4?style=flat-square&logo=windows&logoColor=white" />
+  <img alt="Size" src="https://img.shields.io/badge/binary-~506%20KB-4fb286?style=flat-square" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-9aa3b2?style=flat-square" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/Whitedevil964/smoothcursor/releases"><strong>Download v0.1.0</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build-from-source">Build from Source</a> ·
+  <a href="#global-hotkeys">Hotkeys</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
 
 ---
 
-## Why Smooth Cursor?
-
-Default Windows cursors feel static and lifeless, while web-based cursor toys waste hundreds of megabytes of RAM and lag behind real hover highlights.
-
-**Smooth Cursor** pairs **zero-latency OS tip tracking** with **silky critically-damped spring physics** and an **anti-aliased vector overlay** rendered in pure Rust (`tiny-skia` + Win32 `UpdateLayeredWindow`).
-
-- **Instant Hover Sync:** The cursor tip locks directly to Windows' real position (`GetCursorPos`) — File Explorer rows, buttons, and links highlight at **0 ms delay**.
-- **Alive Motion Feel:** Smooth directional lean (Screen Studio style) or full `atan2` heading rotation (**Magic UI Glider mode**), elastic squash & stretch, gentle breathing, and a fading airplane-contrail vapor line trail.
-- **Click Feedback:** Tactile press/release spring bounce with expanding click ripples and subtle spark bursts.
-- **Stays On Top:** Enforces topmost Z-order so it stays cleanly above custom shells (like `fursonek/smooth`), taskbars, `Alt+Tab` switchers, and toast notifications.
-- **Safe By Design:** Automatically restores your default Windows cursor on **Close (`×`)**, **`Alt+F4`**, **Pause (`Ctrl+Alt+P`)**, **Quit (`Ctrl+Alt+Q`)**, and console shutdown.
+<p align="center">
+  <img src="./assets/hero-showcase.svg" alt="Smooth Cursor Studio Control Panel" width="100%" />
+</p>
 
 ---
 
-## Features (v0.1)
+## Why I Built This
 
-| Category | What's Included |
-|---|---|
-| **Cursor Shapes (8)** | Classic Crisp · Soft Rounded · Stealth Jet · Hollow Glow · Fluid Drop · Zen Ring · Crosshair Pro · Retro Pixel |
-| **State Morphing** | Real-time detection for `Arrow`, `Hand` (links/buttons), `IBeam` (text), `Wait` (fluid spinner), and `Resize` arrows |
-| **Movement Styles** | **Natural (No Tilt)** · **Gentle Lean** · **Glider (Magic UI Direction Rotate)** |
-| **Visual Effects** | Airplane contrail **Motion Trail**, Motion-Blur Ghosts, Click Ripples, Micro Click Sparks, Idle Breathing |
-| **Color Themes (4)** | Studio Crisp · Neon Pulse · Obsidian Pro · Zen Amber |
-| **Control Panel UI** | Clean, translucent frosted-slate `920 × 620` window centered on your active monitor with live preview stage |
-| **Auto-Updater** | Built-in GitHub Releases checker (`System` tab) with one-click download & safe self-update |
-| **Footprint** | **~490–510 KB** single `.exe`, no runtime, no telemetry, no background services |
+Windows cursors have looked and felt the same since the 1990s. Most modern "animated cursor" tools are heavy Electron/WebView overlays that eat hundreds of megabytes of RAM, lag behind File Explorer hover highlights, or break when you close them.
 
-![Smooth Cursor Themes](./assets/themes-showcase.svg)
+**Smooth Cursor** takes the opposite route — pure native **Rust** (`tiny-skia` + Win32 `UpdateLayeredWindow`):
+
+- **Zero-Latency Tip Tracking** — the pointer tip locks directly to Windows' real `GetCursorPos` so File Explorer rows, buttons, and links highlight at **0 ms delay**.
+- **Liquid Motion Physics** — all animation lives smoothly on the pointer body: **Gentle Lean** (Screen Studio style), **Glider Rotate** (full `atan2` Magic UI heading rotation), elastic squash & stretch, and subtle breathing.
+- **Airplane-Contrail Line Trail** — crisp tapered vapor ribbon fading smoothly into the desktop behind every fast move.
+- **No Overlap, No Stuck Cursor** — safely hides default Windows cursors while active and **instantly restores them** on `Close (×)`, `Alt+F4`, `Pause`, `Quit`, or unexpected shutdown (`SPIF_SENDCHANGE`).
+- **Always On Top** — tight Z-order enforcement keeps your cursor cleanly above custom shells (like [`fursonek/smooth`](https://github.com/fursonek/smooth)), taskbars, `Alt+Tab` switchers, and toast notifications.
+
+---
+
+## Animated States & Themes
+
+| Animated Cursor States | Color Themes |
+| :---: | :---: |
+| ![Cursor States](./assets/cursor-states.svg) | ![Themes Showcase](./assets/themes-showcase.svg) |
+
+---
+
+## Performance at a Glance
+
+| Metric | Smooth Cursor (Rust) | Typical Web / Electron Overlay | Default Windows Cursor |
+| :--- | :---: | :---: | :---: |
+| **Executable Size** | **~0.49 MB (`506 KB`)** | 120–250 MB | Built-in |
+| **Tip Hover Latency** | **0 ms** (exact OS sync) | 30–120 ms lag | 0 ms |
+| **Frame Pacing** | **Up to ~240 Hz** (30 fps idle) | 60 fps | Hardware |
+| **Runtime Dependencies** | **None** (zero WebView2 / .NET) | Chromium / Node / .NET | None |
+| **Telemetry / Accounts** | **Zero** | Often required | OS |
+
+---
+
+## Features
+
+- **8 Vector Cursor Shapes** — `Classic Crisp`, `Soft Rounded`, `Stealth Jet`, `Hollow Glow`, `Fluid Drop`, `Zen Ring`, `Crosshair Pro`, `Retro Pixel`
+- **Real-Time State Morphing** — automatically switches between `Arrow`, `Hand` (links & buttons), `IBeam` (text input), `Wait` (fluid spinner), and `Resize` arrows
+- **3 Movement Styles** — `Natural (No Tilt)`, `Gentle Lean`, and `Glider (Magic UI Direction Rotate)`
+- **Rich Visual Effects** — contrail **Motion Trail**, motion-blur ghost silhouettes, **Click Ripples**, micro **Click Sparks**, and gentle **Idle Breathing**
+- **4 Color Themes** — `Studio Crisp`, `Neon Pulse`, `Obsidian Pro`, `Zen Amber`
+- **Clean Translucent UI (`920 × 620`)** — frosted slate window that automatically centers on whichever monitor your cursor is on, with a live preview stage
+- **Built-in GitHub Auto-Updater** — checks GitHub Releases asynchronously inside the **System** tab with one-click download & self-replace
+- **Per-Monitor DPI Aware** — stays razor-sharp across 100%, 125%, 150%, and 200% displays
 
 ---
 
 ## Quick Start
 
-### Option 1 — Run the Release Binary
-1. Download `smooth-cursor.exe` from **Releases**.
-2. Double-click to open the clean Control Panel (or pass `--show-native` to compare side-by-side with the default Windows cursor).
+### Option 1 — Run the Executable
+1. Grab **`smooth-cursor.exe`** from [**Releases**](https://github.com/Whitedevil964/smoothcursor/releases).
+2. Double-click to open the clean translucent Studio panel.
+3. Pass `--show-native` if you want to compare side-by-side with the default Windows cursor.
 
 ### Option 2 — Build from Source
 Requires **Rust** (`1.80+`) on Windows 10/11:
+
 ```powershell
 git clone https://github.com/Whitedevil964/smoothcursor.git
 cd smoothcursor
@@ -63,36 +101,39 @@ cargo build --release
 
 ## Global Hotkeys
 
-Work globally even when the Control Panel is hidden:
+Work system-wide even when the Studio window is hidden:
 
 | Shortcut | Action |
-|---|---|
-| `Ctrl + Alt + O` | Show or hide the Control Panel |
-| `Ctrl + Alt + P` | Pause / Resume (restores native Windows cursor) |
+| :--- | :--- |
+| `Ctrl + Alt + O` | Show or hide the Control Panel (re-centers on active screen) |
+| `Ctrl + Alt + P` | Pause / Resume (restores native Windows cursor immediately) |
 | `Ctrl + Alt + S` | Cycle through all 8 cursor shapes |
 | `Ctrl + Alt + T` | Cycle through all 4 color themes |
 | `Ctrl + Alt + Q` | Quit cleanly and restore Windows cursor |
 
----
-
-## How Close & Hide Work
-- **`Close (×)`** or **`Alt + F4`** exits Smooth Cursor completely and **immediately restores your default Windows cursor**.
-- **`Hide`** minimizes the Control Panel while keeping Smooth Cursor active in the background (`Ctrl + Alt + O` brings it back).
+> **Close vs Hide:** Clicking **`×`** (or pressing `Alt+F4`) **exits the app and restores your default Windows cursor immediately**. Clicking **`Hide`** minimizes the window while keeping Smooth Cursor active in the background.
 
 ---
 
 ## Roadmap
-- [x] **v0.1** — Zero-latency animated pointer, 8 shapes, 4 themes, contrail line trail, Magic UI Glider mode, clean translucent Control Panel, GitHub auto-updater
-- [ ] **v0.2** — Custom embedded `.ico` icon, System Tray icon, Fullscreen game / anti-cheat auto-pause, Per-app exclusion list
-- [ ] **v0.3** — Custom TOML/JSON shareable theme packs, UI Automation **Button Magnet Halo**
-- [ ] **v1.0** — Signed release (`uiAccess` support for protected Windows system modals)
+
+- [x] **v0.1.0** — Zero-latency animated pointer, 8 shapes, 4 themes, contrail line trail, Magic UI Glider mode, clean translucent Control Panel, custom `.ico` icon, GitHub auto-updater
+- [ ] **v0.2.0** — System Tray icon, fullscreen game / anti-cheat auto-pause, per-app exclusion list
+- [ ] **v0.3.0** — Custom TOML/JSON shareable theme packs, UI Automation **Button Magnet Halo**
+- [ ] **v1.0.0** — Signed release (`uiAccess` support for protected Windows system modals)
 
 ---
 
-## Tech Stack
-- **Language:** Rust
-- **Rendering:** [`tiny-skia`](https://crates.io/crates/tiny-skia) anti-aliased vector canvas + Win32 `UpdateLayeredWindow` (premultiplied 32-bit BGRA)
-- **OS Integration:** [`windows-rs`](https://github.com/microsoft/windows-rs) (`SetSystemCursor`, `SystemParametersInfoW`, `GetCursorInfo`, `RegisterHotKey`, per-monitor DPI awareness)
+## Built With
 
-## License
-MIT License — see [LICENSE](./LICENSE).
+- **[Rust](https://www.rust-lang.org/)** — memory-safe, zero-GC native performance
+- **[`tiny-skia`](https://crates.io/crates/tiny-skia)** — fast anti-aliased 2D vector rendering (premultiplied ARGB → BGRA)
+- **[`windows-rs`](https://github.com/microsoft/windows-rs)** — direct Win32 layered overlay, cursor hooks, hotkeys, and per-monitor DPI
+
+---
+
+## Contributing & License
+
+Issues, ideas, and PRs are welcome! Open an issue if you want to suggest a new cursor shape, animation preset, or theme.
+
+Released under the **[MIT License](./LICENSE)**.
