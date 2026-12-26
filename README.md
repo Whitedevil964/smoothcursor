@@ -34,7 +34,7 @@
 <h2 align="center">Live Motion Demo</h2>
 
 <p align="center">
-  <img src="./assets/live-demo-v2.svg" alt="Smooth Cursor Live Motion Animation" width="100%" />
+  <img src="./assets/live-demo-v3.svg" alt="Smooth Cursor Live Motion Animation" width="100%" />
 </p>
 
 ---

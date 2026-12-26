@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1017"/>
+      <stop offset="100%" stop-color="#141925"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="0.5" cy="0.5" r="0.6">
+      <stop offset="0%" stop-color="#6c8cff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#6c8cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="indigoBtn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6c8cff"/>
+      <stop offset="100%" stop-color="#4e6ef2"/>
+    </linearGradient>
+    <filter id="cardSh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="360" rx="22" fill="url(#bg)" stroke="rgba(255,255,255,0.10)" stroke-width="1.2"/>
+  <rect width="960" height="360" rx="22" fill="url(#ambient)"/>
+
+  <!-- Subtle dot grid -->
+  <g fill="#ffffff" opacity="0.08">
+    <circle cx="96" cy="72" r="1.2"/><circle cx="192" cy="72" r="1.2"/><circle cx="288" cy="72" r="1.2"/><circle cx="384" cy="72" r="1.2"/><circle cx="480" cy="72" r="1.2"/><circle cx="576" cy="72" r="1.2"/><circle cx="672" cy="72" r="1.2"/><circle cx="768" cy="72" r="1.2"/><circle cx="864" cy="72" r="1.2"/>
+    <circle cx="96" cy="144" r="1.2"/><circle cx="192" cy="144" r="1.2"/><circle cx="288" cy="144" r="1.2"/><circle cx="384" cy="144" r="1.2"/><circle cx="480" cy="144" r="1.2"/><circle cx="576" cy="144" r="1.2"/><circle cx="672" cy="144" r="1.2"/><circle cx="768" cy="144" r="1.2"/><circle cx="864" cy="144" r="1.2"/>
+    <circle cx="96" cy="216" r="1.2"/><circle cx="192" cy="216" r="1.2"/><circle cx="288" cy="216" r="1.2"/><circle cx="384" cy="216" r="1.2"/><circle cx="480" cy="216" r="1.2"/><circle cx="576" cy="216" r="1.2"/><circle cx="672" cy="216" r="1.2"/><circle cx="768" cy="216" r="1.2"/><circle cx="864" cy="216" r="1.2"/>
+    <circle cx="96" cy="288" r="1.2"/><circle cx="192" cy="288" r="1.2"/><circle cx="288" cy="288" r="1.2"/><circle cx="384" cy="288" r="1.2"/><circle cx="480" cy="288" r="1.2"/><circle cx="576" cy="288" r="1.2"/><circle cx="672" cy="288" r="1.2"/><circle cx="768" cy="288" r="1.2"/><circle cx="864" cy="288" r="1.2"/>
+  </g>
+
+  <!-- Mini App Card in GLOBAL coordinates: x=190..770, y=74..286 -->
+  <g filter="url(#cardSh)">
+    <rect x="190" y="74" width="580" height="212" rx="18" fill="#171b24" fill-opacity="0.96" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+    <circle cx="214" cy="98" r="5" fill="#e06c75" opacity="0.85"/>
+    <circle cx="232" cy="98" r="5" fill="#e5c07b" opacity="0.85"/>
+    <circle cx="250" cy="98" r="5" fill="#4fb286" opacity="0.85"/>
+    <text x="272" y="103" fill="#9aa3b2" font-family="Segoe UI, sans-serif" font-size="12" font-weight="500">Workspace — Smooth Cursor Live Sync</text>
+    <line x1="190" y1="120" x2="770" y2="120" stroke="rgba(255,255,255,0.07)"/>
+
+    <!-- Search Input (center = 383, 168) -->
+    <rect x="218" y="146" width="330" height="44" rx="11" fill="#11151d" stroke="#2d3442" stroke-width="1.5">
+      <animate attributeName="stroke"
+        values="#2d3442;#2d3442;#6c8cff;#6c8cff;#2d3442;#2d3442"
+        keyTimes="0;0.49;0.50;0.66;0.68;1"
+        dur="6s" begin="0s" repeatCount="indefinite"/>
+    </rect>
+    <text x="238" y="173" fill="#7c8799" font-family="Segoe UI, sans-serif" font-size="13">Search projects, files, commands...</text>
+
+    <!-- Primary Action Button (center = 655, 168) -->
+    <rect x="568" y="146" width="174" height="44" rx="11" fill="url(#indigoBtn)">
+      <animate attributeName="opacity"
+        values="1;1;0.78;1;1"
+        keyTimes="0;0.19;0.21;0.27;1"
+        dur="6s" begin="0s" repeatCount="indefinite"/>
+    </rect>
+    <text x="655" y="173" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="600">Export Build</text>
+
+    <!-- Toggle Row -->
+    <rect x="218" y="212" width="524" height="50" rx="12" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.08)"/>
+    <text x="238" y="242" fill="#f2f4f8" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="500">Hardware-synced smooth trail</text>
+
+    <!-- Switch track (center = 698, 237) -->
+    <rect x="674" y="224" width="48" height="26" rx="13" fill="#383e4a">
+      <animate attributeName="fill"
+        values="#383e4a;#383e4a;#4fb286;#4fb286;#383e4a"
+        keyTimes="0;0.79;0.80;0.95;1"
+        dur="6s" begin="0s" repeatCount="indefinite"/>
+    </rect>
+    <!-- Switch knob -->
+    <circle cx="687" cy="237" r="9.5" fill="#f5f7fc">
+      <animate attributeName="cx"
+        values="687;687;709;709;687"
+        keyTimes="0;0.79;0.80;0.95;1"
+        dur="6s" begin="0s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- ALL 3 RIPPLES ON EXACT SAME MASTER CLOCK (dur="6s" begin="0s") -->
+  <!-- Ripple 1: Export Build (655, 168) at t=0.20 -->
+  <circle cx="655" cy="168" r="4" fill="none" stroke="#b4c8ff" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="4;4;44;44" keyTimes="0;0.20;0.34;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.92;0;0" keyTimes="0;0.20;0.34;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Ripple 2: Search Input (383, 168) at t=0.50 -->
+  <circle cx="383" cy="168" r="4" fill="none" stroke="#6c8cff" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="4;4;38;38" keyTimes="0;0.50;0.64;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.92;0;0" keyTimes="0;0.50;0.64;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Ripple 3: Toggle Switch (698, 237) at t=0.80 -->
+  <circle cx="698" cy="237" r="4" fill="none" stroke="#4fb286" stroke-width="2.4" opacity="0">
+    <animate attributeName="r" values="4;4;40;40" keyTimes="0;0.80;0.94;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0.92;0;0" keyTimes="0;0.80;0.94;1" dur="6s" begin="0s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Master-clock synchronized Cursor (tip = exact 0,0!) -->
+  <g>
+    <animateTransform attributeName="transform" type="translate"
+      values="260,295; 655,168; 655,168; 383,168; 383,168; 698,237; 698,237; 260,295"
+      keyTimes="0; 0.19; 0.30; 0.49; 0.61; 0.79; 0.90; 1"
+      calcMode="spline"
+      keySplines="0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1; 0 0 1 1; 0.22 1 0.36 1"
+      dur="6s" begin="0s" repeatCount="indefinite"/>
+    <!-- Subtle click squash + lean -->
+    <g>
+      <animateTransform attributeName="transform" type="scale"
+        values="1; 1; 0.84; 1; 1; 0.84; 1; 1; 0.84; 1; 1"
+        keyTimes="0; 0.19; 0.21; 0.25; 0.49; 0.51; 0.55; 0.79; 0.81; 0.85; 1"
+        dur="6s" begin="0s" repeatCount="indefinite"/>
+      <circle cx="0" cy="0" r="18" fill="#6c8cff" opacity="0.16"/>
+      <path d="M0 0 L0 26 L7 19.5 L12 30 L16 28 L11 17.5 L20 17 Z"
+            fill="#14161b" stroke="#f5f7fc" stroke-width="2.1" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
