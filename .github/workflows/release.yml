@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Create GitHub Release & upload smooth-cursor.exe
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/release/smooth-cursor.exe
+          generate_release_notes: true
+          name: Smooth Cursor ${{ github.ref_name }}

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0e1118"/>
+      <stop offset="100%" stop-color="#151923"/>
+    </linearGradient>
+    <linearGradient id="pathGlow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6c8cff" stop-opacity="0.12"/>
+      <stop offset="50%" stop-color="#6c8cff" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#f2f4f8" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="320" rx="20" fill="url(#bg)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+
+  <!-- Subtle dot grid -->
+  <g fill="#ffffff" opacity="0.10">
+    <circle cx="80" cy="64" r="1.2"/><circle cx="160" cy="64" r="1.2"/><circle cx="240" cy="64" r="1.2"/><circle cx="320" cy="64" r="1.2"/><circle cx="400" cy="64" r="1.2"/><circle cx="480" cy="64" r="1.2"/><circle cx="560" cy="64" r="1.2"/><circle cx="640" cy="64" r="1.2"/><circle cx="720" cy="64" r="1.2"/><circle cx="800" cy="64" r="1.2"/><circle cx="880" cy="64" r="1.2"/>
+    <circle cx="80" cy="128" r="1.2"/><circle cx="160" cy="128" r="1.2"/><circle cx="240" cy="128" r="1.2"/><circle cx="320" cy="128" r="1.2"/><circle cx="400" cy="128" r="1.2"/><circle cx="480" cy="128" r="1.2"/><circle cx="560" cy="128" r="1.2"/><circle cx="640" cy="128" r="1.2"/><circle cx="720" cy="128" r="1.2"/><circle cx="800" cy="128" r="1.2"/><circle cx="880" cy="128" r="1.2"/>
+    <circle cx="80" cy="192" r="1.2"/><circle cx="160" cy="192" r="1.2"/><circle cx="240" cy="192" r="1.2"/><circle cx="320" cy="192" r="1.2"/><circle cx="400" cy="192" r="1.2"/><circle cx="480" cy="192" r="1.2"/><circle cx="560" cy="192" r="1.2"/><circle cx="640" cy="192" r="1.2"/><circle cx="720" cy="192" r="1.2"/><circle cx="800" cy="192" r="1.2"/><circle cx="880" cy="192" r="1.2"/>
+    <circle cx="80" cy="256" r="1.2"/><circle cx="160" cy="256" r="1.2"/><circle cx="240" cy="256" r="1.2"/><circle cx="320" cy="256" r="1.2"/><circle cx="400" cy="256" r="1.2"/><circle cx="480" cy="256" r="1.2"/><circle cx="560" cy="256" r="1.2"/><circle cx="640" cy="256" r="1.2"/><circle cx="720" cy="256" r="1.2"/><circle cx="800" cy="256" r="1.2"/><circle cx="880" cy="256" r="1.2"/>
+  </g>
+
+  <text x="34" y="42" fill="#f2f4f8" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600">Live Motion Preview</text>
+  <text x="34" y="61" fill="#9aa3b2" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5">Contrail Line Trail · Glider Heading Rotation · Click Ripples · 0 ms Tip Sync</text>
+
+  <!-- Target click button inside motion loop -->
+  <rect x="410" y="136" width="140" height="48" rx="14" fill="rgba(108,140,255,0.14)" stroke="rgba(108,140,255,0.55)" stroke-width="1.5"/>
+  <text x="480" y="165" text-anchor="middle" fill="#f2f4f8" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">Hover &amp; Click</text>
+
+  <!-- Pulsing ripple around button center -->
+  <circle cx="480" cy="160" r="10" fill="none" stroke="#6c8cff" stroke-width="2" opacity="0">
+    <animate attributeName="r" values="8;54;54" keyTimes="0;0.32;1" dur="4.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.85;0;0" keyTimes="0;0.32;1" dur="4.2s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="480" cy="160" r="6" fill="none" stroke="#4fb286" stroke-width="1.6" opacity="0">
+    <animate attributeName="r" values="6;36;36" keyTimes="0;0.28;1" dur="4.2s" begin="0.12s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.7;0;0" keyTimes="0;0.28;1" dur="4.2s" begin="0.12s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Faint figure-8 contrail track -->
+  <path id="flight" d="M180 160 C180 78, 360 78, 480 160 C600 242, 780 242, 780 160 C780 78, 600 78, 480 160 C360 242, 180 242, 180 160 Z"
+        fill="none" stroke="rgba(108,140,255,0.12)" stroke-width="2"/>
+
+  <!-- Animated airplane-contrail glowing ribbon -->
+  <path d="M180 160 C180 78, 360 78, 480 160 C600 242, 780 242, 780 160 C780 78, 600 78, 480 160 C360 242, 180 242, 180 160 Z"
+        fill="none" stroke="#6c8cff" stroke-width="10" stroke-linecap="round" opacity="0.28"
+        stroke-dasharray="190 1300">
+    <animate attributeName="stroke-dashoffset" from="190" to="-1300" dur="4.2s" repeatCount="indefinite"/>
+  </path>
+  <path d="M180 160 C180 78, 360 78, 480 160 C600 242, 780 242, 780 160 C780 78, 600 78, 480 160 C360 242, 180 242, 180 160 Z"
+        fill="none" stroke="#f2f4f8" stroke-width="3.2" stroke-linecap="round" opacity="0.88"
+        stroke-dasharray="130 1360">
+    <animate attributeName="stroke-dashoffset" from="130" to="-1360" dur="4.2s" repeatCount="indefinite"/>
+  </path>
+
+  <!-- Animated Glider Cursor following figure-8 path with auto-rotation -->
+  <g>
+    <animateMotion dur="4.2s" repeatCount="indefinite" rotate="auto">
+      <mpath href="#flight"/>
+    </animateMotion>
+    <g transform="rotate(90) scale(1.15)">
+      <path d="M0 -18 L12 10 L0 4 L-12 10 Z" fill="#f5f7fc"/>
+      <path d="M0 -18 L0 4 L-12 10 Z" fill="#6c8cff"/>
+    </g>
+  </g>
+
+  <text x="926" y="294" text-anchor="end" fill="#4fb286" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">240 Hz Sync · ~0.5 MB Native Rust</text>
+</svg>

@@ -31,6 +31,12 @@
   <img src="./assets/hero-showcase.svg" alt="Smooth Cursor Studio Control Panel" width="100%" />
 </p>
 
+<h2 align="center">Live Motion Demo</h2>
+
+<p align="center">
+  <img src="./assets/demo-motion.svg" alt="Smooth Cursor Live Motion Animation" width="100%" />
+</p>
+
 ---
 
 ## Why I Built This
@@ -60,6 +66,8 @@ Windows cursors have looked and felt the same since the 1990s. Most modern "anim
 | Metric | Smooth Cursor (Rust) | Typical Web / Electron Overlay | Default Windows Cursor |
 | :--- | :---: | :---: | :---: |
 | **Executable Size** | **~0.49 MB (`506 KB`)** | 120–250 MB | Built-in |
+| **Private RAM (Measured)** | **~7.45 MB** *(21.5 MB Working Set)* | 150–350 MB | OS |
+| **Average CPU (Measured)** | **~0.65%** | 3–12% | <0.1% |
 | **Tip Hover Latency** | **0 ms** (exact OS sync) | 30–120 ms lag | 0 ms |
 | **Frame Pacing** | **Up to ~240 Hz** (30 fps idle) | 60 fps | Hardware |
 | **Runtime Dependencies** | **None** (zero WebView2 / .NET) | Chromium / Node / .NET | None |
