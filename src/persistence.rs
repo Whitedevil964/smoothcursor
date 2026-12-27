@@ -65,6 +65,7 @@ pub fn load_settings() -> AppSettings {
             "snap_mode" => cfg.snap_mode = SnapMode::from_id(&strip_quotes(val)),
             "snap_opacity" => if let Ok(f) = val.parse::<f32>() { cfg.snap_opacity = f.clamp(0.15, 1.0); },
             "ui_accent" => if let Ok(i) = val.parse::<usize>() { cfg.ui_accent = i.min(2); },
+            "ui_dark" => if let Some(b) = parse_bool(val) { cfg.ui_dark = b; },
             "game_auto_pause" => if let Some(b) = parse_bool(val) { cfg.game_auto_pause = b; },
             "find_on_shake" => if let Some(b) = parse_bool(val) { cfg.find_on_shake = b; },
             "auto_start" => if let Some(b) = parse_bool(val) { cfg.auto_start = b; },
@@ -111,6 +112,7 @@ pub fn save_settings(cfg: &AppSettings) {
          snap_mode = \"{}\"\n\
          snap_opacity = {:.2}\n\
          ui_accent = {}\n\
+         ui_dark = {}\n\
          game_auto_pause = {}\n\
          find_on_shake = {}\n\
          auto_start = {}\n\
@@ -130,6 +132,7 @@ pub fn save_settings(cfg: &AppSettings) {
         cfg.snap_mode.id(),
         cfg.snap_opacity,
         cfg.ui_accent,
+        cfg.ui_dark,
         cfg.game_auto_pause,
         cfg.find_on_shake,
         cfg.auto_start,
