@@ -546,7 +546,7 @@ impl SettingsUi {
     }
     fn sys_btn_rect(&self, i: usize) -> RectF {
         let gap = 10.0;
-        let bw = (self.cw() - gap * 2.0) / 3.0;
+        let bw = (self.cw() - gap * 3.0) / 4.0;
         RectF::new(self.cx() + i as f32 * (bw + gap), 372.0, bw, 44.0)
     }
 
@@ -700,7 +700,11 @@ impl SettingsUi {
                                     action = UiAction::Changed;
                                 } else if self.sys_btn_rect(0).contains(x, y) { return (UiAction::Quit, true); }
                                 else if self.sys_btn_rect(2).contains(x, y) { safety::open_config_folder(&persistence::app_dir()); }
-                                else if self.sys_btn_rect(1).contains(x, y) {
+                                else if self.sys_btn_rect(3).contains(x, y) {
+                                    *cfg = AppSettings::default();
+                                    let _ = safety::set_auto_start(false);
+                                    action = UiAction::Changed;
+                                } else if self.sys_btn_rect(1).contains(x, y) {
                                     match self.update_status.clone() {
                                         UpdateStatus::Available { url, .. } if !url.is_empty() => {
                                             if updater::download_and_install(&url).is_ok() { return (UiAction::Quit, true); }
@@ -917,7 +921,7 @@ impl SettingsUi {
                     fill_rr(&mut self.pixmap, pill, 14.0, if *on { accent } else { pal.track_off });
                     fill_circle(&mut self.pixmap, if *on { pill.x + 32.0 } else { pill.x + 14.0 }, pill.y + 14.0, 10.0, Rgba::new(255, 255, 255, 255));
                 }
-                for (i, col) in [DANGER, accent, SAGE].iter().enumerate() {
+                for (i, col) in [DANGER, accent, SAGE, Rgba::new(201, 138, 26, 255)].iter().enumerate() {
                     let b = self.sys_btn_rect(i);
                     fill_rr(&mut self.pixmap, b, 12.0, col.with_alpha(if b.contains(self.hover_x, self.hover_y) { 0.22 } else { 0.12 }));
                     stroke_rr(&mut self.pixmap, b, 12.0, col.with_alpha(0.65), 1.3);
@@ -1067,6 +1071,7 @@ impl SettingsUi {
                 };
                 txt(self.f_btn, c_pri, u_lbl, self.sys_btn_rect(1), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 txt(self.f_btn, c_sage, "Open Config", self.sys_btn_rect(2), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_btn, rgb_to_bgr(Rgba::new(201, 138, 26, 255)), "Reset Defaults", self.sys_btn_rect(3), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
                 let st_line = match auto_pause_reason {
                     Some(reason) => format!("Status: Auto-Paused ({})", reason),
