@@ -1,11 +1,12 @@
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
+    Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap,
+    PixmapPaint, Stroke, Transform,
 };
 
-use crate::config::{CursorShape, CursorState, Rgba, Theme};
+use crate::config::{AppSettings, CursorShape, CursorState, ParticleStyle, Rgba, Theme, TrailStyle};
 use crate::physics::CursorPhysics;
 
-pub const SURFACE_SIZE: u32 = 240;
+pub const SURFACE_SIZE: u32 = 280;
 pub const HALF: f32 = SURFACE_SIZE as f32 / 2.0;
 
 fn to_color(c: Rgba) -> Color {
@@ -131,10 +132,12 @@ impl Renderer {
     pub fn render(
         &mut self,
         phys: &CursorPhysics,
-        shape: CursorShape,
+        cfg: &AppSettings,
         state: CursorState,
         theme: &Theme,
+        custom_pixmap: Option<&Pixmap>,
     ) {
+        let shape = cfg.shape;
         self.pixmap.fill(Color::TRANSPARENT);
 
         // Find My Cursor expanding radar rings
@@ -196,58 +199,111 @@ impl Renderer {
             }
         }
 
-        // Click sparks
-        for s in &phys.sparks {
-            if let Some(path) = circle_path(HALF + s.ox, HALF + s.oy, (2.6 * s.life).max(0.6)) {
-                let col = if s.is_secondary {
-                    theme.accent2
-                } else {
-                    theme.accent
-                };
-                let mut paint = Paint::default();
-                paint.set_color(to_color(col.with_alpha(s.life)));
-                paint.anti_alias = true;
-                self.pixmap
-                    .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        // Click particles (Sparks / Stars / Confetti / Rings)
+        for (idx, s) in phys.sparks.iter().enumerate() {
+            let col = if s.is_secondary { theme.accent2 } else { theme.accent };
+            let mut paint = Paint::default();
+            paint.set_color(to_color(col.with_alpha(s.life)));
+            paint.anti_alias = true;
+            let cx = HALF + s.ox;
+            let cy = HALF + s.oy;
+            match cfg.particle_style {
+                ParticleStyle::Stars => {
+                    let r = (5.2 * s.life).max(1.2);
+                    let ri = r * 0.32;
+                    let mut pb = PathBuilder::new();
+                    pb.move_to(cx, cy - r);
+                    pb.line_to(cx + ri, cy - ri);
+                    pb.line_to(cx + r, cy);
+                    pb.line_to(cx + ri, cy + ri);
+                    pb.line_to(cx, cy + r);
+                    pb.line_to(cx - ri, cy + ri);
+                    pb.line_to(cx - r, cy);
+                    pb.line_to(cx - ri, cy - ri);
+                    pb.close();
+                    if let Some(p) = pb.finish() {
+                        self.pixmap.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+                    }
+                }
+                ParticleStyle::Confetti => {
+                    let sz = (4.6 * s.life).max(1.5);
+                    if let Some(rect) = tiny_skia::Rect::from_xywh(cx - sz / 2.0, cy - sz / 2.0, sz, sz * 0.72) {
+                        let p = PathBuilder::from_rect(rect);
+                        let spin = Transform::identity().pre_rotate_at((idx as f32 * 45.0) + phys.time * 240.0, cx, cy);
+                        self.pixmap.fill_path(&p, &paint, FillRule::Winding, spin, None);
+                    }
+                }
+                _ => {
+                    if let Some(path) = circle_path(cx, cy, (2.6 * s.life).max(0.6)) {
+                        self.pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                    }
+                }
             }
         }
 
-        // Airplane contrail / silky tapered ribbon line trail
-        if phys.trail.len() > 1 {
+        // Motion trail styles (Contrail / Ribbon / Dots / Ghosts)
+        if phys.trail.len() > 1 && !matches!(cfg.trail_style, TrailStyle::Ghosts) {
             let len = phys.trail.len() as f32;
-            for i in 1..phys.trail.len() {
-                let p0 = phys.trail[i - 1];
-                let p1 = phys.trail[i];
-                let k = i as f32 / len;
-                let alpha = (p1.life * k * 0.42).clamp(0.0, 1.0);
-                if alpha <= 0.01 {
-                    continue;
+            match cfg.trail_style {
+                TrailStyle::Dots => {
+                    for i in (0..phys.trail.len()).step_by(2) {
+                        let p = phys.trail[i];
+                        let k = (i + 1) as f32 / len;
+                        let alpha = (p.life * k * 0.65).clamp(0.0, 1.0);
+                        if alpha <= 0.02 { continue; }
+                        if let Some(dot) = circle_path(
+                            HALF + (p.world_x - phys.cur_x),
+                            HALF + (p.world_y - phys.cur_y),
+                            (k * 5.2).max(1.0),
+                        ) {
+                            let mut dp = Paint::default();
+                            dp.set_color(to_color(if i % 4 == 0 { theme.accent2 } else { theme.accent }.with_alpha(alpha)));
+                            dp.anti_alias = true;
+                            self.pixmap.fill_path(&dot, &dp, FillRule::Winding, Transform::identity(), None);
+                        }
+                    }
                 }
-                let mut pb = PathBuilder::new();
-                pb.move_to(HALF + (p0.world_x - phys.cur_x), HALF + (p0.world_y - phys.cur_y));
-                pb.line_to(HALF + (p1.world_x - phys.cur_x), HALF + (p1.world_y - phys.cur_y));
-                if let Some(seg) = pb.finish() {
-                    // Outer soft cloud glow
-                    let mut glow_paint = Paint::default();
-                    glow_paint.set_color(to_color(theme.accent.with_alpha(alpha * 0.45)));
-                    glow_paint.anti_alias = true;
-                    let glow_stroke = Stroke {
-                        width: (k * 10.5).max(1.5),
-                        line_cap: LineCap::Round,
-                        ..Stroke::default()
-                    };
-                    self.pixmap.stroke_path(&seg, &glow_paint, &glow_stroke, Transform::identity(), None);
+                TrailStyle::Ribbon => {
+                    for i in 1..phys.trail.len() {
+                        let p0 = phys.trail[i - 1];
+                        let p1 = phys.trail[i];
+                        let k = i as f32 / len;
+                        let alpha = (p1.life * k * 0.72).clamp(0.0, 1.0);
+                        if alpha <= 0.01 { continue; }
+                        let mut pb = PathBuilder::new();
+                        pb.move_to(HALF + (p0.world_x - phys.cur_x), HALF + (p0.world_y - phys.cur_y));
+                        pb.line_to(HALF + (p1.world_x - phys.cur_x), HALF + (p1.world_y - phys.cur_y));
+                        if let Some(seg) = pb.finish() {
+                            let mut rp = Paint::default();
+                            rp.set_color(to_color(theme.accent.with_alpha(alpha)));
+                            rp.anti_alias = true;
+                            self.pixmap.stroke_path(&seg, &rp, &Stroke { width: (k * 8.0).max(1.2), line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None);
+                        }
+                    }
+                }
+                _ => {
+                    // Contrail (airplane vapor cloud ribbon)
+                    for i in 1..phys.trail.len() {
+                        let p0 = phys.trail[i - 1];
+                        let p1 = phys.trail[i];
+                        let k = i as f32 / len;
+                        let alpha = (p1.life * k * 0.44).clamp(0.0, 1.0);
+                        if alpha <= 0.01 { continue; }
+                        let mut pb = PathBuilder::new();
+                        pb.move_to(HALF + (p0.world_x - phys.cur_x), HALF + (p0.world_y - phys.cur_y));
+                        pb.line_to(HALF + (p1.world_x - phys.cur_x), HALF + (p1.world_y - phys.cur_y));
+                        if let Some(seg) = pb.finish() {
+                            let mut glow_paint = Paint::default();
+                            glow_paint.set_color(to_color(theme.accent.with_alpha(alpha * 0.48)));
+                            glow_paint.anti_alias = true;
+                            self.pixmap.stroke_path(&seg, &glow_paint, &Stroke { width: (k * 11.0).max(1.5), line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None);
 
-                    // Crisp inner tapered vapor line
-                    let mut core_paint = Paint::default();
-                    core_paint.set_color(to_color(theme.stroke.with_alpha(alpha * 0.72)));
-                    core_paint.anti_alias = true;
-                    let core_stroke = Stroke {
-                        width: (k * 3.8).max(0.8),
-                        line_cap: LineCap::Round,
-                        ..Stroke::default()
-                    };
-                    self.pixmap.stroke_path(&seg, &core_paint, &core_stroke, Transform::identity(), None);
+                            let mut core_paint = Paint::default();
+                            core_paint.set_color(to_color(theme.stroke.with_alpha(alpha * 0.74)));
+                            core_paint.anti_alias = true;
+                            self.pixmap.stroke_path(&seg, &core_paint, &Stroke { width: (k * 3.8).max(0.8), line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None);
+                        }
+                    }
                 }
             }
         }
@@ -284,8 +340,24 @@ impl Renderer {
         shadow_paint.anti_alias = true;
         self.draw_silhouette(shape, state, &shadow_paint, shadow_xf);
 
-        // Draw active state pointer
-        self.draw_pointer(shape, state, theme, dim, phys.time, main_xf);
+        // Draw active state pointer (or user's custom PNG cursor!)
+        if shape == CursorShape::Custom && state == CursorState::Arrow {
+            if let Some(custom_pm) = custom_pixmap {
+                let target_size = 32.0;
+                let sc = target_size / (custom_pm.width().max(custom_pm.height()).max(1) as f32);
+                let img_xf = main_xf.pre_scale(sc, sc);
+                let pp = PixmapPaint {
+                    opacity: dim,
+                    quality: FilterQuality::Bilinear,
+                    ..PixmapPaint::default()
+                };
+                self.pixmap.draw_pixmap(0, 0, custom_pm.as_ref(), &pp, img_xf, None);
+            } else {
+                self.draw_pointer(CursorShape::Classic, state, theme, dim, phys.time, main_xf);
+            }
+        } else {
+            self.draw_pointer(shape, state, theme, dim, phys.time, main_xf);
+        }
 
         // Convert RGBA premultiplied -> BGRA premultiplied for Windows UpdateLayeredWindow
         let src = self.pixmap.data();
@@ -451,6 +523,6 @@ fn shape_path(shape: CursorShape) -> Option<Path> {
         CursorShape::Jet => build_jet_arrow(),
         CursorShape::Drop => build_drop_shape(),
         CursorShape::Pixel => build_pixel_arrow(),
-        CursorShape::Ring | CursorShape::Cross => build_classic_arrow(),
+        CursorShape::Ring | CursorShape::Cross | CursorShape::Custom => build_classic_arrow(),
     }
 }

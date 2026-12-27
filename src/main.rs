@@ -196,11 +196,15 @@ fn main() {
     // Spawn watchdog immediately before hiding any system cursor
     safety::spawn_watchdog();
 
-    // Load persisted config.toml + built-in & custom themes/
+    // Load persisted config.toml + built-in & custom themes/ + custom PNG cursors/
     let mut cfg = persistence::load_settings();
-    let themes = persistence::load_all_themes();
+    let mut themes = persistence::load_all_themes();
+    let mut customs = persistence::load_custom_cursors();
     if cfg.theme_idx >= themes.len() {
         cfg.theme_idx = 0;
+    }
+    if cfg.custom_cursor_idx >= customs.len() {
+        cfg.custom_cursor_idx = 0;
     }
     if args.iter().any(|a| a == "--show-native") {
         cfg.hide_native = false;
@@ -304,7 +308,7 @@ fn main() {
         let mut running = true;
         let mut msg = MSG::default();
 
-        ui.draw(&cfg, &themes, auto_pause_reason.as_deref(), 0.016);
+        ui.draw(&cfg, &themes, &customs, auto_pause_reason.as_deref(), 0.016);
 
         let mut prev_l = false;
         let mut prev_r = false;
@@ -382,13 +386,20 @@ fn main() {
             }
 
             // Settings UI events
-            let (ui_action, hover_dirty) = ui.process_events(&mut cfg, &themes);
+            let (ui_action, hover_dirty) = ui.process_events(&mut cfg, &themes, &customs);
             if hover_dirty {
                 ui_dirty = true;
             }
             match ui_action {
                 UiAction::Changed => {
                     persistence::save_settings(&cfg);
+                    ui_dirty = true;
+                }
+                UiAction::ReloadAssets => {
+                    themes = persistence::load_all_themes();
+                    customs = persistence::load_custom_cursors();
+                    if cfg.theme_idx >= themes.len() { cfg.theme_idx = 0; }
+                    if cfg.custom_cursor_idx >= customs.len() { cfg.custom_cursor_idx = 0; }
                     ui_dirty = true;
                 }
                 UiAction::Hide => ui.set_visible(false),
@@ -421,7 +432,7 @@ fn main() {
 
             let ui_elapsed = last_ui_draw.elapsed();
             if ui.visible && (ui_dirty || ui_elapsed >= Duration::from_millis(33)) {
-                ui.draw(&cfg, &themes, auto_pause_reason.as_deref(), ui_elapsed.as_secs_f32());
+                ui.draw(&cfg, &themes, &customs, auto_pause_reason.as_deref(), ui_elapsed.as_secs_f32());
                 ui_dirty = false;
                 last_ui_draw = Instant::now();
             }
@@ -451,12 +462,12 @@ fn main() {
             if cur_l && !prev_l {
                 phys.trigger_click(false, &cfg);
             } else if !cur_l && prev_l {
-                phys.trigger_release();
+                phys.trigger_release(&cfg);
             }
             if cur_r && !prev_r {
                 phys.trigger_click(true, &cfg);
             } else if !cur_r && prev_r {
-                phys.trigger_release();
+                phys.trigger_release(&cfg);
             }
             prev_l = cur_l;
             prev_r = cur_r;
@@ -476,7 +487,8 @@ fn main() {
                 && state != CursorState::Wait;
 
             if !deep_idle {
-                renderer.render(&phys, cfg.shape, state, th);
+                let custom_pm = customs.get(cfg.custom_cursor_idx).map(|c| &c.pixmap);
+                renderer.render(&phys, &cfg, state, th, custom_pm);
                 std::ptr::copy_nonoverlapping(renderer.bgra_buf.as_ptr(), bits_ptr as *mut u8, renderer.bgra_buf.len());
 
                 let dst_pt = POINT {

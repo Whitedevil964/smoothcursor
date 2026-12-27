@@ -8,6 +8,7 @@ pub enum CursorShape {
     Ring,
     Cross,
     Pixel,
+    Custom, // User-supplied PNG from cursors/ folder!
 }
 
 impl CursorShape {
@@ -32,6 +33,7 @@ impl CursorShape {
             Self::Ring => Self::Cross,
             Self::Cross => Self::Pixel,
             Self::Pixel => Self::Classic,
+            Self::Custom => Self::Classic,
         }
     }
 
@@ -45,6 +47,7 @@ impl CursorShape {
             Self::Ring => "ring",
             Self::Cross => "cross",
             Self::Pixel => "pixel",
+            Self::Custom => "custom",
         }
     }
 
@@ -57,6 +60,7 @@ impl CursorShape {
             "ring" => Self::Ring,
             "cross" | "crosshair" => Self::Cross,
             "pixel" => Self::Pixel,
+            "custom" => Self::Custom,
             _ => Self::Classic,
         }
     }
@@ -71,6 +75,79 @@ impl CursorShape {
             Self::Ring => "Zen Ring",
             Self::Cross => "Crosshair Pro",
             Self::Pixel => "Retro Pixel",
+            Self::Custom => "Custom PNG",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrailStyle {
+    Contrail,
+    Ribbon,
+    Dots,
+    Ghosts,
+}
+
+impl TrailStyle {
+    pub const ALL: [TrailStyle; 4] = [Self::Contrail, Self::Ribbon, Self::Dots, Self::Ghosts];
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Contrail => "contrail",
+            Self::Ribbon => "ribbon",
+            Self::Dots => "dots",
+            Self::Ghosts => "ghosts",
+        }
+    }
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "ribbon" => Self::Ribbon,
+            "dots" => Self::Dots,
+            "ghosts" => Self::Ghosts,
+            _ => Self::Contrail,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Contrail => "Contrail",
+            Self::Ribbon => "Ribbon",
+            Self::Dots => "Dots",
+            Self::Ghosts => "Ghosts",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParticleStyle {
+    Sparks,
+    Stars,
+    Confetti,
+    Rings,
+}
+
+impl ParticleStyle {
+    pub const ALL: [ParticleStyle; 4] = [Self::Sparks, Self::Stars, Self::Confetti, Self::Rings];
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Sparks => "sparks",
+            Self::Stars => "stars",
+            Self::Confetti => "confetti",
+            Self::Rings => "rings",
+        }
+    }
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "stars" => Self::Stars,
+            "confetti" => Self::Confetti,
+            "rings" => Self::Rings,
+            _ => Self::Sparks,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Sparks => "Sparks",
+            Self::Stars => "Stars",
+            Self::Confetti => "Confetti",
+            Self::Rings => "Rings",
         }
     }
 }
@@ -126,10 +203,6 @@ impl Rgba {
             b: self.b,
             a: (alpha.clamp(0.0, 1.0) * 255.0) as u8,
         }
-    }
-
-    pub fn to_hex(self) -> String {
-        format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
 
     pub fn from_hex(s: &str) -> Option<Self> {
@@ -190,15 +263,24 @@ pub fn builtin_themes() -> Vec<Theme> {
 pub struct AppSettings {
     pub enabled: bool,
     pub shape: CursorShape,
+    pub custom_cursor_idx: usize,
     pub theme_idx: usize,
     pub hide_native: bool,
     pub motion_blur: bool,
+    pub trail_style: TrailStyle,
+    pub trail_length: f32, // 0.2..1.0 -> 8..44 trail points
     pub ripples: bool,
     pub sparks: bool,
+    pub particle_style: ParticleStyle,
     pub lean: bool,
     pub glider_rotate: bool,
     pub idle_breath: bool,
     pub size_scale: f32,
+    // v0.3 Full Physics Tuning
+    pub response_speed: f32,  // 0.3..2.0 (smoothing responsiveness)
+    pub glider_gravity: f32,  // 0.0..2.0 (0 = Zero-G float, 1 = natural, 2 = heavy pull)
+    pub glider_momentum: f32, // 0.2..2.0 (swing / spin freedom)
+    pub click_bounce: f32,    // 0.2..2.0 (press squash / spring bounce)
     // v0.2 features
     pub smart_snap: bool,
     pub snap_mode: SnapMode,
@@ -216,15 +298,23 @@ impl Default for AppSettings {
         Self {
             enabled: true,
             shape: CursorShape::Classic,
+            custom_cursor_idx: 0,
             theme_idx: 0,
             hide_native: true,
             motion_blur: true,
+            trail_style: TrailStyle::Contrail,
+            trail_length: 0.60,
             ripples: true,
             sparks: true,
+            particle_style: ParticleStyle::Sparks,
             lean: true,
             glider_rotate: false,
             idle_breath: true,
             size_scale: 1.15,
+            response_speed: 1.0,
+            glider_gravity: 1.0,
+            glider_momentum: 1.0,
+            click_bounce: 1.0,
             smart_snap: true,
             snap_mode: SnapMode::Halo,
             snap_opacity: 0.70,

@@ -3,16 +3,16 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v0.2.0-6c8cff?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-v0.3.0-1e9e6b?style=flat-square" />
   <img alt="Rust" src="https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square&logo=rust&logoColor=white" />
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4?style=flat-square&logo=windows&logoColor=white" />
-  <img alt="Size" src="https://img.shields.io/badge/binary-~0.86%20MB-4fb286?style=flat-square" />
-  <img alt="RAM" src="https://img.shields.io/badge/private%20RAM-~7%20MB-4fb286?style=flat-square" />
+  <img alt="Size" src="https://img.shields.io/badge/binary-~1.02%20MB-1e9e6b?style=flat-square" />
+  <img alt="RAM" src="https://img.shields.io/badge/private%20RAM-~7%20MB-1e9e6b?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-9aa3b2?style=flat-square" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/Whitedevil964/smoothcursor/releases"><strong>Download v0.2.0</strong></a> ·
+  <a href="https://github.com/Whitedevil964/smoothcursor/releases"><strong>Download v0.3.0</strong></a> ·
   <a href="#features">Features</a> ·
   <a href="#build-from-source">Build from Source</a> ·
   <a href="#global-hotkeys">Hotkeys</a> ·
@@ -77,19 +77,19 @@ Windows cursors have looked and felt the same since the 1990s. Most modern "anim
 
 ---
 
-## Features (v0.2.0)
+## Features (v0.3.0)
 
-- **Smart Snap (`Snap Halo` & `Focus Lens`)** — non-blocking background Windows UI Automation snaps a smooth highlight outline or spotlight lens around hovered buttons, links, tabs, and File Explorer rows
-- **Crash-Safe Watchdog** — tiny `0%`-CPU sibling process guarantees your default Windows cursor **always restores immediately**, even after a crash or Task Manager End Task
-- **Fullscreen Game & Per-App Auto-Pause** — automatically pauses and restores native cursors in fullscreen games and apps listed in `excluded_apps` (`config.toml`)
-- **8 Vector Cursor Shapes** — `Classic Crisp`, `Soft Rounded`, `Stealth Jet`, `Hollow Glow`, `Fluid Drop`, `Zen Ring`, `Crosshair Pro`, `Retro Pixel`
-- **Real-Time State Morphing** — automatically switches between `Arrow`, `Hand`, `IBeam`, `Wait` spinner, and `Resize` arrows
-- **3 Movement Styles** — `Natural (No Tilt)`, `Gentle Lean`, and `Glider (Magic UI Direction Rotate)`
-- **Rich Visual Effects** — airplane-contrail **Motion Trail**, motion-blur ghosts, **Click Ripples**, micro **Click Sparks**, gentle **Idle Breathing**, and **Shake-to-Find** radar pulse (`Ctrl+Alt+F`)
-- **Custom TOML Themes + Auto-Save** — settings persist to `config.toml`; drop shareable `.toml` theme files into `themes/` (includes sample `arctic-sage.toml`)
-- **System Tray + Auto-Start** — `Hide` sends Smooth Cursor cleanly to the tray; optional `Start with Windows` toggle (`HKCU\Run`, zero admin needed)
-- **True Idle Sleep** — skips redraws when resting with breathing OFF (`~0.0%` CPU)
-- **Built-in GitHub Auto-Updater** — checks GitHub Releases asynchronously inside the **System** tab with one-click download & self-replace
+- **Custom PNG Cursors (`cursors/` folder)** — drop any transparent `.png` cursor image, click **Reload Assets**, and enjoy full rotation, trail, glow & bounce on your own custom pointer!
+- **Full Physics Tuning Lab (`Tune` tab)** — live sliders for **Hover / Response Speed**, **Trail Length**, **Glider Gravity (`0.0x` Zero-G → `2.0x` Heavy)**, **Glider Swing / Momentum**, **Click Bounce**, and **Smart Snap Glow**
+- **4 Trail Styles** — `Contrail` (vapor cloud), `Ribbon`, `Dots`, and `Ghosts`
+- **4 Click Particle Effects** — `Sparks`, `Stars`, `Confetti`, and concentric `Rings`
+- **Real Pendulum Physics (`Glider`)** — weighted rigid-body pin simulation: free mouse flicks + continuous downward gravity (zero fake timers!)
+- **Light & Dark Studio UI + Slide-Out Drawer** — animated collapsible left sidebar (`≡`), **0%-flicker `BitBlt` double buffering**, and **6 instant color combos** (`Light / Dark` × `Emerald Green / Warm Gold / Coral Red`)
+- **Smart Snap (`Snap Halo` & `Focus Lens`)** — non-blocking background Windows UI Automation highlights hovered buttons, links, tabs, and File Explorer rows
+- **Crash-Safe Watchdog** — tiny `0%`-CPU sibling process guarantees your default Windows cursor **always restores immediately**, even on Task Manager End Task or crash
+- **8 Built-in Vector Shapes** + real-time state morphing (`Arrow`, `Hand`, `IBeam`, `Wait` spinner, `Resize`)
+- **Custom TOML Themes + Auto-Save** — settings persist to `config.toml`; drop shareable `.toml` palettes in `themes/`
+- **Fullscreen Game & Per-App Auto-Pause**, **System Tray**, **Auto-Start**, **Shake-to-Find (`Ctrl+Alt+F`)**, **True Idle Sleep**, and **GitHub Auto-Updater**
 
 ---
 

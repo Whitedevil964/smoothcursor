@@ -106,30 +106,31 @@ impl CursorPhysics {
 
     pub fn trigger_click(&mut self, is_right: bool, cfg: &AppSettings) {
         self.is_down = true;
-        self.scale_vel -= if is_right { 4.2 } else { 6.2 };
+        let b = cfg.click_bounce.clamp(0.2, 2.0);
+        self.scale_vel -= (if is_right { 4.2 } else { 6.2 }) * b;
 
-        if cfg.ripples {
+        if cfg.ripples || matches!(cfg.particle_style, crate::config::ParticleStyle::Rings) {
             self.ripples.push(Ripple {
                 r: 5.0,
                 max_r: if is_right { 66.0 } else { 46.0 },
                 life: 1.0,
                 is_secondary: is_right,
             });
-            if is_right {
+            if is_right || matches!(cfg.particle_style, crate::config::ParticleStyle::Rings) {
                 self.ripples.push(Ripple {
                     r: 2.0,
-                    max_r: 40.0,
+                    max_r: 36.0,
                     life: 1.0,
-                    is_secondary: false,
+                    is_secondary: !is_right,
                 });
             }
         }
 
-        if cfg.sparks {
-            let count = if is_right { 10 } else { 7 };
+        if cfg.sparks && !matches!(cfg.particle_style, crate::config::ParticleStyle::Rings) {
+            let count = if is_right { 12 } else { 8 };
             for i in 0..count {
                 let angle = (std::f32::consts::TAU * i as f32) / count as f32 + 0.15;
-                let spd = 70.0 + ((i * 19) % 45) as f32;
+                let spd = 72.0 + ((i * 23) % 55) as f32;
                 self.sparks.push(Spark {
                     ox: 0.0,
                     oy: 0.0,
@@ -142,9 +143,9 @@ impl CursorPhysics {
         }
     }
 
-    pub fn trigger_release(&mut self) {
+    pub fn trigger_release(&mut self, cfg: &AppSettings) {
         self.is_down = false;
-        self.scale_vel += 3.4;
+        self.scale_vel += 3.4 * cfg.click_bounce.clamp(0.2, 2.0);
     }
 
     pub fn trigger_find(&mut self) {
@@ -163,10 +164,11 @@ impl CursorPhysics {
         self.cur_x = target_x;
         self.cur_y = target_y;
 
-        // Strong EMA smoothing removes 1-pixel Windows staircase jitter completely (zero shake!)
+        // Strong EMA smoothing scaled by user's Response Speed slider
         let inst_vx = (dx / dt) * 0.016;
         let inst_vy = (dy / dt) * 0.016;
-        let vel_smooth = 1.0 - (-11.0 * dt).exp();
+        let smooth_hz = 5.0 + cfg.response_speed.clamp(0.3, 2.0) * 8.0;
+        let vel_smooth = 1.0 - (-smooth_hz * dt).exp();
         self.prev_vx = self.pos_vx;
         self.prev_vy = self.pos_vy;
         self.pos_vx += (inst_vx - self.pos_vx) * vel_smooth;
@@ -214,9 +216,9 @@ impl CursorPhysics {
             let theta = self.lean_deg.to_radians();
             let omega = self.lean_vel.to_radians();
 
-            let gravity = 28.0_f32;       // continuous downward pull
-            let inertia_k = 0.045_f32;    // how freely mouse flicks whip the pointer around
-            let air_drag = 3.6_f32;       // silky natural air damping (keeps momentum, swings gently!)
+            let gravity = 28.0_f32 * cfg.glider_gravity.clamp(0.0, 2.0);
+            let inertia_k = 0.045_f32 * cfg.glider_momentum.clamp(0.2, 2.0);
+            let air_drag = (4.8 - cfg.glider_momentum.clamp(0.2, 2.0) * 1.3).max(1.2);
 
             // Torque = gravity + inertial pivot coupling - air drag
             let torque_grav = -gravity * theta.sin();
@@ -299,14 +301,16 @@ impl CursorPhysics {
         self.scale_vel += ((target_scale - self.scale) * 280.0 - self.scale_vel * 32.0) * dt;
         self.scale += self.scale_vel * dt;
 
-        // Airplane contrail / tapered ribbon line trail
-        if cfg.motion_blur && self.speed > 0.7 {
+        // Airplane contrail / ribbon / dots trail (user-customizable length & style!)
+        let max_pts = (8.0 + cfg.trail_length.clamp(0.15, 1.0) * 38.0).round() as usize;
+        let fade_rate = 5.0 - cfg.trail_length.clamp(0.15, 1.0) * 3.1;
+        if cfg.motion_blur && !matches!(cfg.trail_style, crate::config::TrailStyle::Ghosts) && self.speed > 0.6 {
             let push = match self.trail.back() {
                 None => true,
                 Some(last) => {
                     let tx = self.cur_x - last.world_x;
                     let ty = self.cur_y - last.world_y;
-                    (tx * tx + ty * ty) > 4.0
+                    (tx * tx + ty * ty) > 3.5
                 }
             };
             if push {
@@ -315,13 +319,13 @@ impl CursorPhysics {
                     world_y: self.cur_y,
                     life: 1.0,
                 });
-                if self.trail.len() > 26 {
+                while self.trail.len() > max_pts {
                     self.trail.pop_front();
                 }
             }
         }
         for tp in self.trail.iter_mut() {
-            tp.life -= dt * 3.2;
+            tp.life -= dt * fade_rate;
         }
         while self.trail.front().is_some_and(|tp| tp.life <= 0.0) {
             self.trail.pop_front();

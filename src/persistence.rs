@@ -1,7 +1,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::config::{builtin_themes, AppSettings, CursorShape, Rgba, SnapMode, Theme};
+use tiny_skia::Pixmap;
+
+use crate::config::{
+    builtin_themes, AppSettings, CursorShape, ParticleStyle, Rgba, SnapMode, Theme, TrailStyle,
+};
 
 pub fn app_dir() -> PathBuf {
     std::env::current_exe()
@@ -16,6 +20,15 @@ pub fn config_path() -> PathBuf {
 
 pub fn themes_dir() -> PathBuf {
     app_dir().join("themes")
+}
+
+pub fn cursors_dir() -> PathBuf {
+    app_dir().join("cursors")
+}
+
+pub struct CustomCursor {
+    pub name: String,
+    pub pixmap: Pixmap,
 }
 
 fn parse_bool(v: &str) -> Option<bool> {
@@ -52,15 +65,23 @@ pub fn load_settings() -> AppSettings {
         match key {
             "enabled" => if let Some(b) = parse_bool(val) { cfg.enabled = b; },
             "shape" => cfg.shape = CursorShape::from_id(&strip_quotes(val)),
+            "custom_cursor_idx" => if let Ok(i) = val.parse::<usize>() { cfg.custom_cursor_idx = i; },
             "theme_idx" => if let Ok(i) = val.parse::<usize>() { cfg.theme_idx = i; },
             "hide_native" => if let Some(b) = parse_bool(val) { cfg.hide_native = b; },
             "motion_blur" => if let Some(b) = parse_bool(val) { cfg.motion_blur = b; },
+            "trail_style" => cfg.trail_style = TrailStyle::from_id(&strip_quotes(val)),
+            "trail_length" => if let Ok(f) = val.parse::<f32>() { cfg.trail_length = f.clamp(0.15, 1.0); },
             "ripples" => if let Some(b) = parse_bool(val) { cfg.ripples = b; },
             "sparks" => if let Some(b) = parse_bool(val) { cfg.sparks = b; },
+            "particle_style" => cfg.particle_style = ParticleStyle::from_id(&strip_quotes(val)),
             "lean" => if let Some(b) = parse_bool(val) { cfg.lean = b; },
             "glider_rotate" => if let Some(b) = parse_bool(val) { cfg.glider_rotate = b; },
             "idle_breath" => if let Some(b) = parse_bool(val) { cfg.idle_breath = b; },
             "size_scale" => if let Ok(f) = val.parse::<f32>() { cfg.size_scale = f.clamp(0.8, 1.9); },
+            "response_speed" => if let Ok(f) = val.parse::<f32>() { cfg.response_speed = f.clamp(0.3, 2.0); },
+            "glider_gravity" => if let Ok(f) = val.parse::<f32>() { cfg.glider_gravity = f.clamp(0.0, 2.0); },
+            "glider_momentum" => if let Ok(f) = val.parse::<f32>() { cfg.glider_momentum = f.clamp(0.2, 2.0); },
+            "click_bounce" => if let Ok(f) = val.parse::<f32>() { cfg.click_bounce = f.clamp(0.2, 2.0); },
             "smart_snap" => if let Some(b) = parse_bool(val) { cfg.smart_snap = b; },
             "snap_mode" => cfg.snap_mode = SnapMode::from_id(&strip_quotes(val)),
             "snap_opacity" => if let Ok(f) = val.parse::<f32>() { cfg.snap_opacity = f.clamp(0.15, 1.0); },
@@ -95,16 +116,24 @@ pub fn save_settings(cfg: &AppSettings) {
         .join(", ");
 
     let content = format!(
-        "# Smooth Cursor v0.2 Configuration\n\
-         # Edit excluded_apps or drop custom .toml themes in the themes/ folder!\n\n\
+        "# Smooth Cursor v0.3 Configuration\n\
+         # Drop custom .toml themes in themes/ and custom .png cursors in cursors/!\n\n\
          enabled = {}\n\
          shape = \"{}\"\n\
+         custom_cursor_idx = {}\n\
          theme_idx = {}\n\
          size_scale = {:.2}\n\
+         response_speed = {:.2}\n\
+         glider_gravity = {:.2}\n\
+         glider_momentum = {:.2}\n\
+         click_bounce = {:.2}\n\
          hide_native = {}\n\
          motion_blur = {}\n\
+         trail_style = \"{}\"\n\
+         trail_length = {:.2}\n\
          ripples = {}\n\
          sparks = {}\n\
+         particle_style = \"{}\"\n\
          lean = {}\n\
          glider_rotate = {}\n\
          idle_breath = {}\n\
@@ -119,12 +148,20 @@ pub fn save_settings(cfg: &AppSettings) {
          excluded_apps = [{}]\n",
         cfg.enabled,
         cfg.shape.id(),
+        cfg.custom_cursor_idx,
         cfg.theme_idx,
         cfg.size_scale,
+        cfg.response_speed,
+        cfg.glider_gravity,
+        cfg.glider_momentum,
+        cfg.click_bounce,
         cfg.hide_native,
         cfg.motion_blur,
+        cfg.trail_style.id(),
+        cfg.trail_length,
         cfg.ripples,
         cfg.sparks,
+        cfg.particle_style.id(),
         cfg.lean,
         cfg.glider_rotate,
         cfg.idle_breath,
@@ -141,7 +178,6 @@ pub fn save_settings(cfg: &AppSettings) {
     let _ = fs::write(config_path(), content);
 }
 
-/// Ensures themes/ directory exists with a sample shareable theme, then loads all built-in + custom themes.
 pub fn load_all_themes() -> Vec<Theme> {
     let mut themes = builtin_themes();
     let dir = themes_dir();
@@ -204,4 +240,42 @@ pub fn load_all_themes() -> Vec<Theme> {
         }
     }
     themes
+}
+
+/// Ensures cursors/ directory exists with a friendly README, then loads all transparent .png custom cursors!
+pub fn load_custom_cursors() -> Vec<CustomCursor> {
+    let dir = cursors_dir();
+    if !dir.exists() {
+        let _ = fs::create_dir_all(&dir);
+        let note = "Drop any transparent .png cursor image (recommended 32x32 to 128x128 px) in this folder!\r\n\
+                    Keep the pointer tip at the top-left corner of the image.\r\n\
+                    Then open Smooth Cursor -> Look -> Custom PNG (or click Open Cursors / Reload).\r\n";
+        let _ = fs::write(dir.join("HOW_TO_ADD_CUSTOM_CURSOR.txt"), note);
+    }
+
+    let mut list = Vec::new();
+    if let Ok(entries) = fs::read_dir(&dir) {
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|x| x.path()))
+            .filter(|p| {
+                p.extension()
+                    .and_then(|s| s.to_str())
+                    .map(|ext| ext.eq_ignore_ascii_case("png"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        paths.sort();
+
+        for path in paths {
+            if let Ok(pixmap) = Pixmap::load_png(&path) {
+                let name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Custom")
+                    .to_string();
+                list.push(CustomCursor { name, pixmap });
+            }
+        }
+    }
+    list
 }
