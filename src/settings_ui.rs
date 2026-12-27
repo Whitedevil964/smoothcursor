@@ -697,7 +697,17 @@ const MIN_BTN: RectF = RectF::new(840.0, 14.0, 32.0, 32.0);
 const HIDE_BTN: RectF = RectF::new(876.0, 14.0, 32.0, 32.0);
 const CLOSE_BTN: RectF = RectF::new(912.0, 14.0, 32.0, 32.0);
 
-// Bottom-left Pause button on Stage
+// Bottom-left Pause button on Stage + Compare switch & Preset selector above it
+const COMPARE_SW: RectF = RectF::new(28.0, 314.0, 88.0, 24.0);
+const PRESET_CAPSULE: RectF = RectF::new(128.0, 314.0, 198.0, 24.0);
+fn preset_pill_rect(i: usize) -> RectF {
+    let widths = [56.0, 74.0, 60.0];
+    let mut x = PRESET_CAPSULE.x + 2.0;
+    for j in 0..i {
+        x += widths[j] + 2.0;
+    }
+    RectF::new(x, PRESET_CAPSULE.y + 2.0, widths[i], 20.0)
+}
 const PAUSE_BTN: RectF = RectF::new(98.0, 348.0, 26.0, 26.0);
 
 // Centered segmented tab pill straddling y = 392
@@ -711,8 +721,8 @@ fn tab_rect(i: usize) -> RectF {
     RectF::new(x, TAB_PILL_RECT.y + 4.0, widths[i], 32.0)
 }
 
-// Stage interactive area (excludes header & footer buttons)
-const STAGE_INTERACT: RectF = RectF::new(16.0, 56.0, 928.0, 284.0);
+// Stage interactive area (excludes header, bottom Compare/Preset row & status bar)
+const STAGE_INTERACT: RectF = RectF::new(16.0, 56.0, 928.0, 248.0);
 
 // System Stage: 6 physical keycaps
 fn keycap_rect(i: usize) -> RectF {
@@ -795,6 +805,8 @@ pub struct SettingsUi {
     pub hwnd: HWND,
     pub visible: bool,
     tab: Tab,
+    compare_on: bool,
+    active_preset: Option<usize>, // 0=Subtle, 1=Cinematic, 2=Playful
     hover_x: f32,
     hover_y: f32,
     hovering_stage: bool,
@@ -954,6 +966,8 @@ impl SettingsUi {
             hwnd,
             visible: start_visible,
             tab: Tab::Look,
+            compare_on: true,
+            active_preset: Some(1),
             hover_x: -100.0,
             hover_y: -100.0,
             hovering_stage: false,
@@ -1017,6 +1031,58 @@ impl SettingsUi {
             );
         }
         let _ = ShowWindow(self.hwnd, if show { SW_SHOW } else { SW_HIDE });
+    }
+
+    fn apply_preset(cfg: &mut AppSettings, idx: usize) {
+        match idx {
+            0 => {
+                // Subtle
+                cfg.lean = true;
+                cfg.glider_rotate = false;
+                cfg.response_speed = 0.90;
+                cfg.trail_length = 0.25;
+                cfg.glider_gravity = 1.25;
+                cfg.glider_momentum = 0.65;
+                cfg.click_bounce = 0.65;
+                cfg.motion_blur = true;
+                cfg.trail_style = TrailStyle::Contrail;
+                cfg.ripples = true;
+                cfg.sparks = false;
+                cfg.idle_breath = false;
+            }
+            1 => {
+                // Cinematic
+                cfg.lean = false;
+                cfg.glider_rotate = true;
+                cfg.response_speed = 1.00;
+                cfg.trail_length = 0.60;
+                cfg.glider_gravity = 1.00;
+                cfg.glider_momentum = 1.00;
+                cfg.click_bounce = 1.00;
+                cfg.motion_blur = true;
+                cfg.trail_style = TrailStyle::Ribbon;
+                cfg.ripples = true;
+                cfg.sparks = true;
+                cfg.particle_style = ParticleStyle::Sparks;
+                cfg.idle_breath = true;
+            }
+            _ => {
+                // Playful
+                cfg.lean = false;
+                cfg.glider_rotate = true;
+                cfg.response_speed = 1.35;
+                cfg.trail_length = 0.85;
+                cfg.glider_gravity = 0.65;
+                cfg.glider_momentum = 1.60;
+                cfg.click_bounce = 1.55;
+                cfg.motion_blur = true;
+                cfg.trail_style = TrailStyle::Dots;
+                cfg.ripples = true;
+                cfg.sparks = true;
+                cfg.particle_style = ParticleStyle::Confetti;
+                cfg.idle_breath = true;
+            }
+        }
     }
 
     fn apply_slider(cfg: &mut AppSettings, idx: usize, frac: f32) {
@@ -1138,6 +1204,28 @@ impl SettingsUi {
                         return (UiAction::Quit, true);
                     }
 
+                    // Bottom-left Compare switch + Motion Preset selector on Stage
+                    if COMPARE_SW.contains(x, y) {
+                        self.compare_on = !self.compare_on;
+                        if self.compare_on {
+                            self.tab = Tab::Look;
+                        }
+                        self.hovering_stage = false;
+                        continue;
+                    }
+                    let mut hit_preset = false;
+                    for i in 0..3 {
+                        if preset_pill_rect(i).contains(x, y) {
+                            Self::apply_preset(cfg, i);
+                            self.active_preset = Some(i);
+                            action = UiAction::Changed;
+                            hit_preset = true;
+                        }
+                    }
+                    if hit_preset {
+                        continue;
+                    }
+
                     // Bottom-left Pause button on Stage
                     if PAUSE_BTN.contains(x, y) {
                         cfg.enabled = !cfg.enabled;
@@ -1209,6 +1297,7 @@ impl SettingsUi {
                                 if feel_pill_rect(0, i).contains(x, y) {
                                     cfg.glider_rotate = i == 2;
                                     cfg.lean = i == 1;
+                                    self.active_preset = None;
                                     action = UiAction::Changed;
                                 }
                             }
@@ -1216,6 +1305,7 @@ impl SettingsUi {
                             for (i, ts) in TrailStyle::ALL.iter().enumerate() {
                                 if feel_pill_rect(1, i).contains(x, y) {
                                     cfg.trail_style = *ts;
+                                    self.active_preset = None;
                                     action = UiAction::Changed;
                                 }
                             }
@@ -1223,6 +1313,7 @@ impl SettingsUi {
                             for (i, ps) in ParticleStyle::ALL.iter().enumerate() {
                                 if feel_pill_rect(2, i).contains(x, y) {
                                     cfg.particle_style = *ps;
+                                    self.active_preset = None;
                                     action = UiAction::Changed;
                                 }
                             }
@@ -1263,6 +1354,7 @@ impl SettingsUi {
                                 let fr = fader_hit_rect(i);
                                 if fr.contains(x, y) {
                                     self.dragging = Some(i + 1);
+                                    self.active_preset = None;
                                     let frac = 1.0 - (y - (fr.y + 6.0)) / (fr.h - 12.0);
                                     Self::apply_slider(cfg, i + 1, frac);
                                     action = UiAction::Changed;
@@ -1344,6 +1436,7 @@ impl SettingsUi {
                             } else if sys_btn_rect(2).contains(x, y) {
                                 *cfg = AppSettings::default();
                                 let _ = safety::set_auto_start(false);
+                                self.active_preset = None;
                                 self.status_note =
                                     Some("Defaults restored (auto-start turned OFF)".into());
                                 action = UiAction::Changed;
@@ -1540,6 +1633,7 @@ impl SettingsUi {
             );
         } else {
             match self.tab {
+                Tab::Look if self.compare_on => self.draw_stage_compare(cfg, accent),
                 Tab::Look => self.draw_stage_look(cfg, accent),
                 Tab::Feel => self.draw_stage_feel(cfg, accent),
                 Tab::Tune => self.draw_stage_tune(cfg, accent),
@@ -1628,6 +1722,45 @@ impl SettingsUi {
                     draw_line(&mut self.pixmap, cx - 4.0, cy - 4.0, cx + 4.0, cy + 4.0, ic, 1.4);
                     draw_line(&mut self.pixmap, cx + 4.0, cy - 4.0, cx - 4.0, cy + 4.0, ic, 1.4);
                 }
+            }
+        }
+
+        // Bottom-left Compare switch + Motion Preset selector (above Running)
+        let cmp_track = RectF::new(COMPARE_SW.x + 56.0, COMPARE_SW.y + 4.0, 28.0, 16.0);
+        fill_rr(
+            &mut self.pixmap,
+            cmp_track,
+            8.0,
+            if self.compare_on {
+                accent
+            } else {
+                Rgba::new(255, 255, 255, 38)
+            },
+        );
+        fill_circle(
+            &mut self.pixmap,
+            if self.compare_on {
+                cmp_track.x + 20.0
+            } else {
+                cmp_track.x + 8.0
+            },
+            cmp_track.y + 8.0,
+            6.0,
+            if self.compare_on {
+                Rgba::new(12, 13, 16, 255)
+            } else {
+                STAGE_WHITE
+            },
+        );
+
+        fill_rr(&mut self.pixmap, PRESET_CAPSULE, 12.0, Rgba::new(255, 255, 255, 16));
+        stroke_rr(&mut self.pixmap, PRESET_CAPSULE, 12.0, Rgba::new(255, 255, 255, 22), 1.0);
+        for i in 0..3 {
+            let pr = preset_pill_rect(i);
+            if self.active_preset == Some(i) {
+                fill_rr(&mut self.pixmap, pr, 10.0, STAGE_WHITE);
+            } else if pr.contains(self.hover_x, self.hover_y) {
+                fill_rr(&mut self.pixmap, pr, 10.0, Rgba::new(255, 255, 255, 22));
             }
         }
 
@@ -1734,6 +1867,53 @@ impl SettingsUi {
         // Header text
         txt(self.f_brand, c_st_pri, "Smooth Cursor", RectF::new(56.0, 18.0, 120.0, 24.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         txt(self.f_sub, c_st_mut, APP_VERSION, RectF::new(160.0, 19.0, 60.0, 22.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        // Compare switch & Preset labels on Stage
+        let cmp_hov = COMPARE_SW.contains(self.hover_x, self.hover_y);
+        txt(
+            self.f_tiny,
+            if cmp_hov || self.compare_on {
+                c_st_pri
+            } else {
+                rgb_to_bgr(Rgba::new(244, 245, 242, 166))
+            },
+            "Compare",
+            RectF::new(COMPARE_SW.x, COMPARE_SW.y, 54.0, 24.0),
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+        for (i, lbl) in ["Subtle", "Cinematic", "Playful"].iter().enumerate() {
+            let pr = preset_pill_rect(i);
+            let sel = self.active_preset == Some(i);
+            txt(
+                self.f_tiny,
+                if sel {
+                    rgb_to_bgr(Rgba::new(12, 13, 16, 255))
+                } else {
+                    rgb_to_bgr(Rgba::new(244, 245, 242, 145))
+                },
+                lbl,
+                pr,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+        }
+
+        // Compare Mode diagram labels (Windows vs Smooth Cursor)
+        if !self.hovering_stage && self.tab == Tab::Look && self.compare_on {
+            txt(
+                self.f_tiny,
+                rgb_to_bgr(Rgba::new(142, 148, 160, 255)),
+                "Windows",
+                RectF::new(370.0, 214.0, 80.0, 20.0),
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+            txt(
+                self.f_bold_sm,
+                rgb_to_bgr(accent),
+                "Smooth Cursor",
+                RectF::new(690.0, 244.0, 104.0, 20.0),
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+        }
 
         // Stage bottom status & hint
         let status_lbl = if !cfg.enabled {
@@ -1953,6 +2133,151 @@ impl SettingsUi {
         let hdc = GetDC(self.hwnd);
         let _ = BitBlt(hdc, 0, 0, UI_W, UI_H, mdc, 0, 0, SRCCOPY);
         let _ = ReleaseDC(self.hwnd, hdc);
+    }
+
+    fn draw_stage_compare(&mut self, cfg: &AppSettings, accent: Rgba) {
+        // Left: thin jagged grey raw Windows path
+        let raw_pts: [(f32, f32); 16] = [
+            (142.0, 268.0), (166.0, 268.0), (172.0, 252.0), (198.0, 256.0),
+            (204.0, 236.0), (230.0, 238.0), (236.0, 218.0), (260.0, 222.0),
+            (268.0, 198.0), (292.0, 202.0), (298.0, 180.0), (326.0, 184.0),
+            (334.0, 162.0), (362.0, 165.0), (372.0, 146.0), (392.0, 148.0),
+        ];
+        let mut jpb = PathBuilder::new();
+        jpb.move_to(raw_pts[0].0, raw_pts[0].1);
+        for &(px, py) in &raw_pts[1..] {
+            jpb.line_to(px, py);
+        }
+        if let Some(jp) = jpb.finish() {
+            let mut paint = Paint::default();
+            paint.set_color(Color::from_rgba8(122, 127, 138, 199));
+            paint.anti_alias = true;
+            self.pixmap.stroke_path(
+                &jp,
+                &paint,
+                &Stroke {
+                    width: 1.5,
+                    line_join: LineJoin::Miter,
+                    line_cap: LineCap::Square,
+                    ..Stroke::default()
+                },
+                Transform::identity(),
+                None,
+            );
+        }
+        for &(dx, dy) in &[raw_pts[2], raw_pts[6], raw_pts[10], raw_pts[13]] {
+            fill_circle(&mut self.pixmap, dx, dy, 1.5, Rgba::new(122, 127, 138, 140));
+        }
+
+        // Plain upright white Windows cursor with crisp dark border at (392, 148)
+        let wxf = Transform::identity().pre_translate(392.0, 148.0).pre_scale(0.56, 0.56);
+        let mut wpb = PathBuilder::new();
+        wpb.move_to(0.0, 0.0);
+        wpb.line_to(0.0, 84.0);
+        wpb.line_to(21.0, 64.5);
+        wpb.line_to(36.0, 92.0);
+        wpb.line_to(48.0, 85.5);
+        wpb.line_to(33.0, 58.0);
+        wpb.line_to(60.0, 55.0);
+        wpb.close();
+        if let Some(wp) = wpb.finish() {
+            let mut wf = Paint::default();
+            wf.set_color(Color::from_rgba8(255, 255, 255, 255));
+            wf.anti_alias = true;
+            self.pixmap.fill_path(&wp, &wf, FillRule::Winding, wxf, None);
+            let mut ws = Paint::default();
+            ws.set_color(Color::from_rgba8(12, 13, 16, 255));
+            ws.anti_alias = true;
+            self.pixmap.stroke_path(
+                &wp,
+                &ws,
+                &Stroke {
+                    width: 2.4,
+                    line_join: LineJoin::Miter,
+                    ..Stroke::default()
+                },
+                wxf,
+                None,
+            );
+        }
+
+        // Right: smooth accent Bezier curve + 7 velocity-spaced ghost cursors
+        let p0 = (455.0, 276.0);
+        let p1 = (545.0, 294.0);
+        let p2 = (575.0, 134.0);
+        let p3 = (738.0, 134.0);
+
+        let mut pb = PathBuilder::new();
+        pb.move_to(p0.0, p0.1);
+        pb.cubic_to(p1.0, p1.1, p2.0, p2.1, p3.0, p3.1);
+        if let Some(curve) = pb.finish() {
+            let mut gp = Paint::default();
+            gp.set_color(Color::from_rgba8(accent.r, accent.g, accent.b, 46));
+            gp.anti_alias = true;
+            self.pixmap.stroke_path(
+                &curve,
+                &gp,
+                &Stroke {
+                    width: 7.0,
+                    line_cap: LineCap::Round,
+                    ..Stroke::default()
+                },
+                Transform::identity(),
+                None,
+            );
+            if let Some(main_grad) = LinearGradient::new(
+                SkPoint::from_xy(p0.0, p0.1),
+                SkPoint::from_xy(p3.0, p3.1),
+                vec![
+                    GradientStop::new(0.0, Color::from_rgba8(accent.r, accent.g, accent.b, 0)),
+                    GradientStop::new(0.35, Color::from_rgba8(accent.r, accent.g, accent.b, 56)),
+                    GradientStop::new(0.78, Color::from_rgba8(accent.r, accent.g, accent.b, 185)),
+                    GradientStop::new(1.0, Color::from_rgba8(accent.r, accent.g, accent.b, 255)),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            ) {
+                let mut mp = Paint::default();
+                mp.shader = main_grad;
+                mp.anti_alias = true;
+                self.pixmap.stroke_path(
+                    &curve,
+                    &mp,
+                    &Stroke {
+                        width: 2.3,
+                        line_cap: LineCap::Round,
+                        ..Stroke::default()
+                    },
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+
+        let ghosts = [
+            (0.06, 0.06),
+            (0.13, 0.10),
+            (0.22, 0.15),
+            (0.37, 0.22),
+            (0.57, 0.31),
+            (0.75, 0.42),
+            (0.89, 0.55),
+        ];
+        let hero_sc = (cfg.size_scale / 1.2).clamp(0.65, 1.55);
+        for (t, op) in ghosts {
+            let (gx, gy) = cubic_pt(p0, p1, p2, p3, t);
+            let (dx, dy) = cubic_tan(p0, p1, p2, p3, t);
+            let ang = dy.atan2(dx).to_degrees() + 46.0;
+            draw_hero_cursor(&mut self.pixmap, cfg.shape, gx, gy, hero_sc, ang, STAGE_WHITE.with_alpha(op));
+        }
+
+        let pulse = (self.anim_t * 1.4).sin() * 0.5 + 0.5;
+        stroke_circle(&mut self.pixmap, p3.0, p3.1, 20.0 + pulse * 4.5, accent.with_alpha(0.62 - pulse * 0.16), 1.3);
+        fill_circle(&mut self.pixmap, p3.0, p3.1, 3.0, accent);
+
+        let (edx, edy) = cubic_tan(p0, p1, p2, p3, 1.0);
+        let eang = edy.atan2(edx).to_degrees() + 46.0;
+        draw_hero_cursor(&mut self.pixmap, cfg.shape, p3.0, p3.1, hero_sc, eang, STAGE_WHITE);
     }
 
     fn draw_stage_look(&mut self, cfg: &AppSettings, accent: Rgba) {
