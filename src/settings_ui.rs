@@ -6,11 +6,12 @@ use tiny_skia::{
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreateFontW, CreateRoundRectRgn, DeleteObject, DrawTextW, EndPaint, GetDC,
-    GetMonitorInfoW, MonitorFromPoint, ReleaseDC, SelectObject, SetBkMode, SetTextColor,
-    SetWindowRgn, StretchDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, DT_CENTER,
-    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, FW_BOLD, FW_MEDIUM, FW_NORMAL, FW_SEMIBOLD,
-    MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
+    BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateRoundRectRgn,
+    DeleteDC, DeleteObject, DrawTextW, EndPaint, GetDC, GetMonitorInfoW, MonitorFromPoint,
+    ReleaseDC, SelectObject, SetBkMode, SetTextColor, SetWindowRgn, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, FW_BOLD,
+    FW_MEDIUM, FW_NORMAL, FW_SEMIBOLD, HBITMAP, HDC, HFONT, HGDIOBJ, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -26,15 +27,15 @@ use crate::persistence;
 use crate::safety;
 use crate::updater::{self, UpdateStatus, APP_VERSION};
 
-pub const UI_W: i32 = 920;
+pub const UI_W: i32 = 940;
 pub const UI_H: i32 = 620;
 
-const BG_WINDOW: Rgba = Rgba::new(16, 19, 26, 255);
+const BG_WINDOW: Rgba = Rgba::new(15, 18, 25, 255);
+const BG_SIDEBAR: Rgba = Rgba::new(19, 23, 32, 255);
 const BG_CARD: Rgba = Rgba::new(26, 31, 41, 255);
-const BG_CARD_HOVER: Rgba = Rgba::new(36, 42, 54, 255);
+const BG_CARD_HOVER: Rgba = Rgba::new(36, 42, 55, 255);
 const BG_STAGE: Rgba = Rgba::new(21, 25, 34, 255);
-const BORDER_SUBTLE: Rgba = Rgba::new(255, 255, 255, 28);
-const BORDER_HOVER: Rgba = Rgba::new(255, 255, 255, 52);
+const BORDER_SUBTLE: Rgba = Rgba::new(255, 255, 255, 24);
 const ACCENT: Rgba = Rgba::new(108, 140, 255, 255);
 const SAGE: Rgba = Rgba::new(79, 178, 134, 255);
 const TRACK_OFF: Rgba = Rgba::new(56, 62, 74, 255);
@@ -108,14 +109,9 @@ fn round_rect(r: RectF, rad: f32) -> Option<Path> {
     pb.line_to(r.x + rad, r.y + r.h);
     pb.cubic_to(r.x + rad * 0.45, r.y + r.h, r.x, r.y + r.h - rad * 0.45, r.x, r.y + r.h - rad);
     pb.line_to(r.x, r.y + rad);
-    pb.cubic_to(r.x, r.y + rad * 0.45, r.x + rad * 0.45, r.y, r.x + rad, y_val(r.y));
+    pb.cubic_to(r.x, r.y + rad * 0.45, r.x + rad * 0.45, r.y, r.x + rad, r.y);
     pb.close();
     pb.finish()
-}
-
-#[inline]
-fn y_val(v: f32) -> f32 {
-    v
 }
 
 fn fill_rr(pm: &mut Pixmap, r: RectF, rad: f32, c: Rgba) {
@@ -151,6 +147,51 @@ fn stroke_circle(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, c: Rgba, w: f32) {
         paint.set_color(Color::from_rgba8(c.r, c.g, c.b, c.a));
         paint.anti_alias = true;
         pm.stroke_path(&p, &paint, &Stroke { width: w, ..Stroke::default() }, Transform::identity(), None);
+    }
+}
+
+fn draw_nav_icon(pm: &mut Pixmap, tab: Tab, cx: f32, cy: f32, col: Rgba) {
+    let mut paint = Paint::default();
+    paint.set_color(Color::from_rgba8(col.r, col.g, col.b, col.a));
+    paint.anti_alias = true;
+    let st = Stroke { width: 1.7, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+
+    match tab {
+        Tab::Look => {
+            // Sleek pointer icon
+            let mut pb = PathBuilder::new();
+            pb.move_to(cx - 5.0, cy - 7.0);
+            pb.line_to(cx - 5.0, cy + 6.0);
+            pb.line_to(cx - 1.5, cy + 2.8);
+            pb.line_to(cx + 1.5, cy + 7.2);
+            pb.line_to(cx + 3.5, cy + 6.0);
+            pb.line_to(cx + 0.5, cy + 1.8);
+            pb.line_to(cx + 5.5, cy + 1.5);
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
+            }
+        }
+        Tab::Feel => {
+            // Smooth wave icon
+            let mut pb = PathBuilder::new();
+            pb.move_to(cx - 7.0, cy + 2.0);
+            pb.cubic_to(cx - 3.5, cy - 6.0, cx + 1.0, cy + 8.0, cx + 7.0, cy - 2.0);
+            if let Some(p) = pb.finish() {
+                pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
+            }
+        }
+        Tab::System => {
+            // Sliders icon
+            let mut pb = PathBuilder::new();
+            pb.move_to(cx - 6.5, cy - 3.5); pb.line_to(cx + 6.5, cy - 3.5);
+            pb.move_to(cx - 6.5, cy + 3.5); pb.line_to(cx + 6.5, cy + 3.5);
+            if let Some(p) = pb.finish() {
+                pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
+            }
+            fill_circle(pm, cx - 2.0, cy - 3.5, 2.5, col);
+            fill_circle(pm, cx + 2.5, cy + 3.5, 2.5, col);
+        }
     }
 }
 
@@ -263,54 +304,17 @@ fn draw_shape_glyph(
     }
 }
 
-// Layout (920 x 620)
-const HEADER_DRAG: RectF = RectF::new(0.0, 0.0, 620.0, 74.0);
-const POWER_BTN: RectF = RectF::new(636.0, 21.0, 118.0, 34.0);
-const MIN_BTN: RectF = RectF::new(774.0, 22.0, 34.0, 32.0);
-const HIDE_BTN: RectF = RectF::new(816.0, 22.0, 48.0, 32.0);
-const CLOSE_BTN: RectF = RectF::new(872.0, 22.0, 34.0, 32.0);
-
-const PREVIEW_CARD: RectF = RectF::new(28.0, 96.0, 286.0, 322.0);
-const SHORTCUT_CARD: RectF = RectF::new(28.0, 434.0, 286.0, 158.0);
-const TAB_BAR: RectF = RectF::new(336.0, 96.0, 556.0, 46.0);
-
-fn tab_rect(i: usize) -> RectF {
-    RectF::new(342.0 + i as f32 * 182.0, 102.0, 178.0, 34.0)
-}
-fn shape_rect(i: usize) -> RectF {
-    let col = (i % 4) as f32;
-    let row = (i / 4) as f32;
-    RectF::new(336.0 + col * 142.0, 186.0 + row * 114.0, 130.0, 102.0)
-}
-fn theme_rect(i: usize) -> RectF {
-    RectF::new(336.0 + i as f32 * 142.0, 444.0, 130.0, 46.0)
-}
-const SLIDER_HIT: RectF = RectF::new(356.0, 536.0, 516.0, 32.0);
-
-fn preset_rect(i: usize) -> RectF {
-    RectF::new(342.0 + i as f32 * 182.0, 188.0, 178.0, 38.0)
-}
-fn snap_mode_rect(i: usize) -> RectF {
-    RectF::new(342.0 + i as f32 * 276.0, 268.0, 268.0, 36.0)
-}
-fn feel_grid_rect(i: usize) -> RectF {
-    let col = (i % 2) as f32;
-    let row = (i / 2) as f32;
-    RectF::new(336.0 + col * 284.0, 326.0 + row * 68.0, 272.0, 58.0)
-}
-const SNAP_SLIDER_HIT: RectF = RectF::new(356.0, 558.0, 516.0, 24.0);
-
-fn sys_row_rect(i: usize) -> RectF {
-    RectF::new(336.0, 180.0 + i as f32 * 76.0, 556.0, 66.0)
-}
-const SYS_QUIT_BTN: RectF = RectF::new(336.0, 426.0, 178.0, 44.0);
-const SYS_UPDATE_BTN: RectF = RectF::new(525.0, 426.0, 178.0, 44.0);
-const SYS_FOLDER_BTN: RectF = RectF::new(714.0, 426.0, 178.0, 44.0);
+const MIN_BTN: RectF = RectF::new(792.0, 18.0, 34.0, 32.0);
+const HIDE_BTN: RectF = RectF::new(834.0, 18.0, 50.0, 32.0);
+const CLOSE_BTN: RectF = RectF::new(892.0, 18.0, 34.0, 32.0);
+const BURGER_BTN: RectF = RectF::new(14.0, 18.0, 36.0, 34.0);
 
 pub struct SettingsUi {
     pub hwnd: HWND,
     pub visible: bool,
     tab: Tab,
+    sidebar_open: bool,
+    sidebar_w: f32,
     hover_x: f32,
     hover_y: f32,
     dragging_slider: bool,
@@ -319,7 +323,15 @@ pub struct SettingsUi {
     update_status: UpdateStatus,
     update_rx: Option<std::sync::mpsc::Receiver<UpdateStatus>>,
     pixmap: Pixmap,
-    bgra_buf: Vec<u8>,
+    // Offscreen double-buffer GDI objects (100% ZERO flicker!)
+    mem_dc: HDC,
+    mem_bmp: HBITMAP,
+    old_obj: HGDIOBJ,
+    bits_ptr: *mut core::ffi::c_void,
+    f_title: HFONT,
+    f_sec: HFONT,
+    f_btn: HFONT,
+    f_sub: HFONT,
 }
 
 unsafe extern "system" fn ui_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -331,7 +343,7 @@ unsafe extern "system" fn ui_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEMOVE => {
             let x = (lparam.0 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            if msg == WM_LBUTTONDOWN && HEADER_DRAG.contains(x as f32, y as f32) {
+            if msg == WM_LBUTTONDOWN && y <= 66 && x >= 60 && x <= 780 {
                 let _ = ReleaseCapture();
                 let _ = SendMessageW(hwnd, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
                 return LRESULT(0);
@@ -364,7 +376,7 @@ unsafe fn centered_position() -> (i32, i32) {
 
 impl SettingsUi {
     pub unsafe fn new(hinstance: HINSTANCE) -> Self {
-        let class_name = wide("SmoothCursorCleanClass");
+        let class_name = wide("SmoothCursorDrawerClass");
         let icon_big = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR).ok().map(|h| HICON(h.0));
         let icon_small = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR).ok().map(|h| HICON(h.0));
 
@@ -390,15 +402,45 @@ impl SettingsUi {
 
         if let Some(ico) = icon_big { let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(ico.0 as isize)); }
         if let Some(ico) = icon_small { let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(ico.0 as isize)); }
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 222, LWA_ALPHA);
+        // Clean frosted glass (93% opacity — crisp readability, subtle depth)
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 238, LWA_ALPHA);
         let rgn = CreateRoundRectRgn(0, 0, UI_W + 1, UI_H + 1, 20, 20);
         let _ = SetWindowRgn(hwnd, rgn, true);
         let _ = ShowWindow(hwnd, SW_SHOW);
+
+        // Offscreen double-buffer DIB section (eliminates 100% of text flickering!)
+        let screen_dc = GetDC(hwnd);
+        let mem_dc = CreateCompatibleDC(screen_dc);
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: UI_W,
+                biHeight: -UI_H,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+        let mem_bmp = CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0)
+            .expect("Failed to create UI double buffer");
+        let old_obj = SelectObject(mem_dc, mem_bmp);
+        let _ = ReleaseDC(hwnd, screen_dc);
+
+        let face = wide("Segoe UI");
+        let f_title = CreateFontW(-19, 0, 0, 0, FW_BOLD.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
+        let f_sec = CreateFontW(-14, 0, 0, 0, FW_SEMIBOLD.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
+        let f_btn = CreateFontW(-13, 0, 0, 0, FW_MEDIUM.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
+        let f_sub = CreateFontW(-12, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
 
         Self {
             hwnd,
             visible: true,
             tab: Tab::Look,
+            sidebar_open: true,
+            sidebar_w: 196.0,
             hover_x: -100.0,
             hover_y: -100.0,
             dragging_slider: false,
@@ -407,7 +449,14 @@ impl SettingsUi {
             update_status: UpdateStatus::Idle,
             update_rx: None,
             pixmap: Pixmap::new(UI_W as u32, UI_H as u32).unwrap(),
-            bgra_buf: vec![0u8; (UI_W * UI_H * 4) as usize],
+            mem_dc,
+            mem_bmp,
+            old_obj,
+            bits_ptr,
+            f_title,
+            f_sec,
+            f_btn,
+            f_sub,
         }
     }
 
@@ -421,6 +470,74 @@ impl SettingsUi {
             );
         }
         let _ = ShowWindow(self.hwnd, if show { SW_SHOW } else { SW_HIDE });
+    }
+
+    fn nav_rect(&self, i: usize) -> RectF {
+        RectF::new(10.0, 96.0 + i as f32 * 52.0, (self.sidebar_w - 20.0).max(44.0), 42.0)
+    }
+
+    fn power_rect(&self) -> RectF {
+        RectF::new(10.0, UI_H as f32 - 62.0, (self.sidebar_w - 20.0).max(44.0), 42.0)
+    }
+
+    fn content_x(&self) -> f32 {
+        self.sidebar_w + 24.0
+    }
+
+    fn content_w(&self) -> f32 {
+        (UI_W as f32) - self.content_x() - 24.0
+    }
+
+    fn shape_rect(&self, i: usize) -> RectF {
+        let col = (i % 4) as f32;
+        let row = (i / 4) as f32;
+        let gap = 12.0;
+        let cw = (self.content_w() - gap * 3.0) / 4.0;
+        RectF::new(self.content_x() + col * (cw + gap), 116.0 + row * 116.0, cw, 104.0)
+    }
+
+    fn theme_rect(&self, i: usize) -> RectF {
+        let gap = 12.0;
+        let cw = (self.content_w() - gap * 3.0) / 4.0;
+        RectF::new(self.content_x() + i as f32 * (cw + gap), 382.0, cw, 46.0)
+    }
+
+    fn size_slider_hit(&self) -> RectF {
+        RectF::new(self.content_x() + 20.0, 488.0, self.content_w() - 40.0, 28.0)
+    }
+
+    fn preset_rect(&self, i: usize) -> RectF {
+        let gap = 8.0;
+        let cw = (self.content_w() - 12.0 - gap * 2.0) / 3.0;
+        RectF::new(self.content_x() + 6.0 + i as f32 * (cw + gap), 120.0, cw, 38.0)
+    }
+
+    fn snap_mode_rect(&self, i: usize) -> RectF {
+        let gap = 8.0;
+        let cw = (self.content_w() - 12.0 - gap) / 2.0;
+        RectF::new(self.content_x() + 6.0 + i as f32 * (cw + gap), 204.0, cw, 36.0)
+    }
+
+    fn feel_grid_rect(&self, i: usize) -> RectF {
+        let col = (i % 2) as f32;
+        let row = (i / 2) as f32;
+        let gap = 12.0;
+        let cw = (self.content_w() - gap) / 2.0;
+        RectF::new(self.content_x() + col * (cw + gap), 266.0 + row * 72.0, cw, 62.0)
+    }
+
+    fn snap_slider_hit(&self) -> RectF {
+        RectF::new(self.content_x() + 20.0, 520.0, self.content_w() - 40.0, 28.0)
+    }
+
+    fn sys_row_rect(&self, i: usize) -> RectF {
+        RectF::new(self.content_x(), 116.0 + i as f32 * 80.0, self.content_w(), 68.0)
+    }
+
+    fn sys_btn_rect(&self, i: usize) -> RectF {
+        let gap = 12.0;
+        let bw = (self.content_w() - gap * 2.0) / 3.0;
+        RectF::new(self.content_x() + i as f32 * (bw + gap), 380.0, bw, 44.0)
     }
 
     pub unsafe fn process_events(&mut self, cfg: &mut AppSettings, themes: &[Theme]) -> (UiAction, bool) {
@@ -451,11 +568,13 @@ impl SettingsUi {
                     self.hover_y = y;
                     dirty = true;
                     if self.dragging_slider && self.tab == Tab::Look {
-                        let frac = ((x - SLIDER_HIT.x) / SLIDER_HIT.w).clamp(0.0, 1.0);
+                        let sl = self.size_slider_hit();
+                        let frac = ((x - sl.x) / sl.w).clamp(0.0, 1.0);
                         cfg.size_scale = 0.8 + frac * 1.1;
                         action = UiAction::Changed;
                     } else if self.dragging_snap_slider && self.tab == Tab::Feel {
-                        let frac = ((x - SNAP_SLIDER_HIT.x) / SNAP_SLIDER_HIT.w).clamp(0.0, 1.0);
+                        let sl = self.snap_slider_hit();
+                        let frac = ((x - sl.x) / sl.w).clamp(0.0, 1.0);
                         cfg.snap_opacity = 0.15 + frac * 0.85;
                         action = UiAction::Changed;
                     }
@@ -466,29 +585,31 @@ impl SettingsUi {
                 }
                 WM_LBUTTONDOWN => {
                     dirty = true;
-                    if POWER_BTN.contains(x, y) {
-                        cfg.enabled = !cfg.enabled;
-                        action = UiAction::Changed;
+                    if BURGER_BTN.contains(x, y) {
+                        self.sidebar_open = !self.sidebar_open;
                     } else if MIN_BTN.contains(x, y) {
                         let _ = ShowWindow(self.hwnd, SW_MINIMIZE);
                     } else if HIDE_BTN.contains(x, y) {
                         return (UiAction::Hide, true);
                     } else if CLOSE_BTN.contains(x, y) {
                         return (UiAction::Quit, true);
+                    } else if self.power_rect().contains(x, y) {
+                        cfg.enabled = !cfg.enabled;
+                        action = UiAction::Changed;
                     } else {
                         for (i, t) in Tab::ALL.iter().enumerate() {
-                            if tab_rect(i).contains(x, y) { self.tab = *t; }
+                            if self.nav_rect(i).contains(x, y) { self.tab = *t; }
                         }
                         match self.tab {
                             Tab::Look => {
                                 for (i, s) in CursorShape::ALL.iter().enumerate() {
-                                    if shape_rect(i).contains(x, y) {
+                                    if self.shape_rect(i).contains(x, y) {
                                         cfg.shape = *s;
                                         action = UiAction::Changed;
                                     }
                                 }
                                 for i in 0..4 {
-                                    if theme_rect(i).contains(x, y) && !themes.is_empty() {
+                                    if self.theme_rect(i).contains(x, y) && !themes.is_empty() {
                                         if i == 3 && themes.len() > 4 && cfg.theme_idx >= 3 {
                                             cfg.theme_idx = (cfg.theme_idx + 1) % themes.len();
                                         } else {
@@ -497,29 +618,31 @@ impl SettingsUi {
                                         action = UiAction::Changed;
                                     }
                                 }
-                                if SLIDER_HIT.contains(x, y) {
+                                if self.size_slider_hit().contains(x, y) {
                                     self.dragging_slider = true;
-                                    let frac = ((x - SLIDER_HIT.x) / SLIDER_HIT.w).clamp(0.0, 1.0);
+                                    let sl = self.size_slider_hit();
+                                    let frac = ((x - sl.x) / sl.w).clamp(0.0, 1.0);
                                     cfg.size_scale = 0.8 + frac * 1.1;
                                     action = UiAction::Changed;
                                 }
                             }
                             Tab::Feel => {
-                                if preset_rect(0).contains(x, y) { cfg.glider_rotate = false; cfg.lean = false; action = UiAction::Changed; }
-                                else if preset_rect(1).contains(x, y) { cfg.glider_rotate = false; cfg.lean = true; action = UiAction::Changed; }
-                                else if preset_rect(2).contains(x, y) { cfg.glider_rotate = true; cfg.lean = false; action = UiAction::Changed; }
+                                if self.preset_rect(0).contains(x, y) { cfg.glider_rotate = false; cfg.lean = false; action = UiAction::Changed; }
+                                else if self.preset_rect(1).contains(x, y) { cfg.glider_rotate = false; cfg.lean = true; action = UiAction::Changed; }
+                                else if self.preset_rect(2).contains(x, y) { cfg.glider_rotate = true; cfg.lean = false; action = UiAction::Changed; }
 
-                                if snap_mode_rect(0).contains(x, y) { cfg.snap_mode = SnapMode::Halo; action = UiAction::Changed; }
-                                else if snap_mode_rect(1).contains(x, y) { cfg.snap_mode = SnapMode::FocusLens; action = UiAction::Changed; }
-                                if SNAP_SLIDER_HIT.contains(x, y) {
+                                if self.snap_mode_rect(0).contains(x, y) { cfg.snap_mode = SnapMode::Halo; action = UiAction::Changed; }
+                                else if self.snap_mode_rect(1).contains(x, y) { cfg.snap_mode = SnapMode::FocusLens; action = UiAction::Changed; }
+                                if self.snap_slider_hit().contains(x, y) {
                                     self.dragging_snap_slider = true;
-                                    let frac = ((x - SNAP_SLIDER_HIT.x) / SNAP_SLIDER_HIT.w).clamp(0.0, 1.0);
+                                    let sl = self.snap_slider_hit();
+                                    let frac = ((x - sl.x) / sl.w).clamp(0.0, 1.0);
                                     cfg.snap_opacity = 0.15 + frac * 0.85;
                                     action = UiAction::Changed;
                                 }
 
                                 for i in 0..6 {
-                                    if feel_grid_rect(i).contains(x, y) {
+                                    if self.feel_grid_rect(i).contains(x, y) {
                                         match i {
                                             0 => cfg.motion_blur = !cfg.motion_blur,
                                             1 => cfg.ripples = !cfg.ripples,
@@ -534,17 +657,17 @@ impl SettingsUi {
                                 }
                             }
                             Tab::System => {
-                                if sys_row_rect(0).contains(x, y) { cfg.hide_native = !cfg.hide_native; action = UiAction::Changed; }
-                                else if sys_row_rect(1).contains(x, y) { cfg.game_auto_pause = !cfg.game_auto_pause; action = UiAction::Changed; }
-                                else if sys_row_rect(2).contains(x, y) {
+                                if self.sys_row_rect(0).contains(x, y) { cfg.hide_native = !cfg.hide_native; action = UiAction::Changed; }
+                                else if self.sys_row_rect(1).contains(x, y) { cfg.game_auto_pause = !cfg.game_auto_pause; action = UiAction::Changed; }
+                                else if self.sys_row_rect(2).contains(x, y) {
                                     cfg.auto_start = !cfg.auto_start;
                                     let _ = safety::set_auto_start(cfg.auto_start);
                                     action = UiAction::Changed;
-                                } else if SYS_QUIT_BTN.contains(x, y) {
+                                } else if self.sys_btn_rect(0).contains(x, y) {
                                     return (UiAction::Quit, true);
-                                } else if SYS_FOLDER_BTN.contains(x, y) {
+                                } else if self.sys_btn_rect(2).contains(x, y) {
                                     safety::open_config_folder(&persistence::app_dir());
-                                } else if SYS_UPDATE_BTN.contains(x, y) {
+                                } else if self.sys_btn_rect(1).contains(x, y) {
                                     match self.update_status.clone() {
                                         UpdateStatus::Available { url, .. } if !url.is_empty() => {
                                             if updater::download_and_install(&url).is_ok() {
@@ -575,76 +698,103 @@ impl SettingsUi {
     pub unsafe fn draw(&mut self, cfg: &AppSettings, themes: &[Theme], auto_pause_reason: Option<&str>, dt: f32) {
         if !self.visible { return; }
         self.anim_t += dt;
+
+        // Smooth animated slide for left navigation drawer
+        let target_w = if self.sidebar_open { 196.0 } else { 64.0 };
+        self.sidebar_w += (target_w - self.sidebar_w) * (1.0 - (-16.0 * dt.min(0.05)).exp());
+        let expanded = self.sidebar_w > 125.0;
+
         let th = &themes[cfg.theme_idx.min(themes.len().saturating_sub(1))];
+        let cx_base = self.content_x();
+        let cw_base = self.content_w();
 
         self.pixmap.fill(Color::from_rgba8(BG_WINDOW.r, BG_WINDOW.g, BG_WINDOW.b, 255));
+
+        // Left Slide-Out Sidebar Background
+        fill_rr(&mut self.pixmap, RectF::new(0.0, 0.0, self.sidebar_w, UI_H as f32), 0.0, BG_SIDEBAR);
+        fill_rr(&mut self.pixmap, RectF::new(self.sidebar_w, 0.0, 1.0, UI_H as f32), 0.0, BORDER_SUBTLE);
+
+        // Outer border
         stroke_rr(&mut self.pixmap, RectF::new(0.5, 0.5, UI_W as f32 - 1.0, UI_H as f32 - 1.0), 10.0, BORDER_SUBTLE, 1.0);
-        fill_rr(&mut self.pixmap, RectF::new(28.0, 74.0, UI_W as f32 - 56.0, 1.0), 0.0, BORDER_SUBTLE);
 
-        // Exact Smooth Cursor Fusion Logo Mark
-        fill_rr(&mut self.pixmap, RectF::new(26.0, 18.0, 38.0, 38.0), 11.0, Rgba::new(28, 34, 48, 255));
-        stroke_rr(&mut self.pixmap, RectF::new(26.0, 18.0, 38.0, 38.0), 11.0, ACCENT.with_alpha(0.65), 1.3);
-        stroke_circle(&mut self.pixmap, 37.0, 27.0, 5.2, ACCENT.with_alpha(0.45), 1.1);
-        let mut apb = PathBuilder::new();
-        apb.move_to(33.0, 47.0); apb.cubic_to(38.0, 45.0, 43.0, 40.0, 46.0, 33.0);
-        if let Some(ap) = apb.finish() {
-            let mut p = Paint::default(); p.set_color(Color::from_rgba8(147, 180, 255, 190)); p.anti_alias = true;
-            self.pixmap.stroke_path(&ap, &p, &Stroke { width: 1.9, line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None);
+        // Hamburger Menu Button (slides sidebar open / closed!)
+        let bhov = BURGER_BTN.contains(self.hover_x, self.hover_y);
+        fill_rr(&mut self.pixmap, BURGER_BTN, 9.0, if bhov { BG_CARD_HOVER } else { Rgba::new(255, 255, 255, 10) });
+        let mut bp = Paint::default();
+        bp.set_color(Color::from_rgba8(230, 234, 242, 255));
+        bp.anti_alias = true;
+        let mut bpb = PathBuilder::new();
+        for row in 0..3 {
+            let ly = BURGER_BTN.y + 11.0 + row as f32 * 6.0;
+            bpb.move_to(BURGER_BTN.x + 10.0, ly);
+            bpb.line_to(BURGER_BTN.x + 26.0, ly);
         }
-        let mut up = PathBuilder::new(); up.move_to(36.0, 26.0); up.line_to(55.0, 37.0); up.line_to(45.0, 39.0); up.close();
-        if let Some(p) = up.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(245, 247, 252, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
-        let mut lo = PathBuilder::new(); lo.move_to(36.0, 26.0); lo.line_to(45.0, 39.0); lo.line_to(41.5, 49.0); lo.close();
-        if let Some(p) = lo.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(108, 140, 255, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
-        fill_circle(&mut self.pixmap, 54.0, 27.5, 1.8, Rgba::new(139, 166, 255, 255));
+        if let Some(p) = bpb.finish() {
+            self.pixmap.stroke_path(&p, &bp, &Stroke { width: 1.9, line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None);
+        }
 
-        // Status pill
-        let st_col = if !cfg.enabled || auto_pause_reason.is_some() { Rgba::new(148, 163, 184, 255) } else { SAGE };
-        let p_hov = POWER_BTN.contains(self.hover_x, self.hover_y);
-        fill_rr(&mut self.pixmap, POWER_BTN, 17.0, st_col.with_alpha(if p_hov { 0.24 } else { 0.16 }));
-        stroke_rr(&mut self.pixmap, POWER_BTN, 17.0, st_col.with_alpha(0.65), 1.2);
-        fill_circle(&mut self.pixmap, POWER_BTN.x + 20.0, POWER_BTN.y + 17.0, 4.5, st_col);
+        // Top Bar Divider
+        fill_rr(&mut self.pixmap, RectF::new(self.sidebar_w + 1.0, 68.0, UI_W as f32 - self.sidebar_w - 1.0, 1.0), 0.0, BORDER_SUBTLE);
 
+        // Window Controls (Top-Right)
         for (btn, is_close) in [(MIN_BTN, false), (HIDE_BTN, false), (CLOSE_BTN, true)] {
             let hov = btn.contains(self.hover_x, self.hover_y);
-            fill_rr(&mut self.pixmap, btn, 8.0, if hov && is_close { DANGER.with_alpha(0.85) } else if hov { Rgba::new(255, 255, 255, 22) } else { Rgba::new(255, 255, 255, 8) });
+            fill_rr(&mut self.pixmap, btn, 8.0, if hov && is_close { DANGER.with_alpha(0.85) } else if hov { Rgba::new(255, 255, 255, 24) } else { Rgba::new(255, 255, 255, 9) });
         }
 
-        // Left Preview Stage
-        fill_rr(&mut self.pixmap, PREVIEW_CARD, 16.0, BG_STAGE);
-        stroke_rr(&mut self.pixmap, PREVIEW_CARD, 16.0, BORDER_SUBTLE, 1.0);
-        for gx in 0..9 {
-            for gy in 0..7 {
-                fill_circle(&mut self.pixmap, PREVIEW_CARD.x + 31.0 + gx as f32 * 28.0, PREVIEW_CARD.y + 62.0 + gy as f32 * 28.0, 1.15, Rgba::new(255, 255, 255, 20));
-            }
-        }
-        let sway_x = (self.anim_t * 1.1).sin() * 28.0;
-        let sway_y = (self.anim_t * 2.2).sin() * 9.0;
-        let angle = if cfg.glider_rotate { (self.anim_t * 1.1).cos() * 42.0 } else if cfg.lean { (self.anim_t * 1.1).cos() * 12.0 } else { 0.0 };
-        let cx = PREVIEW_CARD.x + PREVIEW_CARD.w / 2.0 + sway_x;
-        let cy = PREVIEW_CARD.y + 158.0 + sway_y;
-        stroke_circle(&mut self.pixmap, cx, cy, 28.0 + ((self.anim_t * 1.6).sin() * 0.5 + 0.5) * 14.0, ACCENT.with_alpha(0.22), 1.4);
-        if cfg.motion_blur {
-            draw_shape_glyph(&mut self.pixmap, cfg.shape, cx - sway_x * 0.16, cy - sway_y * 0.16, cfg.size_scale * 1.5, th.accent.with_alpha(0.22), th.accent.with_alpha(0.0), th.accent.with_alpha(0.22), angle * 0.85);
-        }
-        draw_shape_glyph(&mut self.pixmap, cfg.shape, cx, cy, cfg.size_scale * 1.65, th.fill, th.stroke, th.accent, angle);
+        // Fusion App Icon in Top Header (beside title)
+        let lx = self.sidebar_w + 24.0;
+        fill_rr(&mut self.pixmap, RectF::new(lx, 17.0, 34.0, 34.0), 10.0, Rgba::new(28, 34, 48, 255));
+        stroke_rr(&mut self.pixmap, RectF::new(lx, 17.0, 34.0, 34.0), 10.0, ACCENT.with_alpha(0.60), 1.2);
+        let mut up = PathBuilder::new(); up.move_to(lx + 10.0, 25.0); up.line_to(lx + 26.0, 34.0); up.line_to(lx + 17.0, 36.0); up.close();
+        if let Some(p) = up.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(245, 247, 252, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
+        let mut lo = PathBuilder::new(); lo.move_to(lx + 10.0, 25.0); lo.line_to(lx + 17.0, 36.0); lo.line_to(lx + 14.0, 44.0); lo.close();
+        if let Some(p) = lo.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(108, 140, 255, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
 
-        fill_rr(&mut self.pixmap, SHORTCUT_CARD, 16.0, BG_CARD);
-        stroke_rr(&mut self.pixmap, SHORTCUT_CARD, 16.0, BORDER_SUBTLE, 1.0);
-
-        fill_rr(&mut self.pixmap, TAB_BAR, 12.0, BG_CARD);
-        stroke_rr(&mut self.pixmap, TAB_BAR, 12.0, BORDER_SUBTLE, 1.0);
+        // Sidebar Navigation Items
         for (i, t) in Tab::ALL.iter().enumerate() {
-            let r = tab_rect(i);
+            let r = self.nav_rect(i);
             let active = self.tab == *t;
             let hov = r.contains(self.hover_x, self.hover_y);
-            if active { fill_rr(&mut self.pixmap, r, 9.0, Rgba::new(44, 50, 63, 255)); stroke_rr(&mut self.pixmap, r, 9.0, BORDER_HOVER, 1.0); }
-            else if hov { fill_rr(&mut self.pixmap, r, 9.0, Rgba::new(255, 255, 255, 10)); }
+            if active {
+                fill_rr(&mut self.pixmap, r, 10.0, ACCENT.with_alpha(0.18));
+                stroke_rr(&mut self.pixmap, r, 10.0, ACCENT.with_alpha(0.65), 1.2);
+                // Crisp left accent bar
+                fill_rr(&mut self.pixmap, RectF::new(r.x, r.y + 10.0, 3.5, r.h - 20.0), 2.0, ACCENT);
+            } else if hov {
+                fill_rr(&mut self.pixmap, r, 10.0, Rgba::new(255, 255, 255, 11));
+            }
+            let ic = if active { ACCENT } else { Rgba::new(154, 163, 178, 255) };
+            draw_nav_icon(&mut self.pixmap, *t, r.x + 22.0, r.y + r.h / 2.0, ic);
         }
 
+        // Sidebar Power Pill (bottom)
+        let pr = self.power_rect();
+        let st_col = if !cfg.enabled || auto_pause_reason.is_some() { Rgba::new(148, 163, 184, 255) } else { SAGE };
+        let p_hov = pr.contains(self.hover_x, self.hover_y);
+        fill_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(if p_hov { 0.24 } else { 0.16 }));
+        stroke_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(0.65), 1.2);
+        fill_circle(&mut self.pixmap, pr.x + 22.0, pr.y + pr.h / 2.0, 5.0, st_col);
+
+        // Mini Live Preview strip inside expanded sidebar
+        if expanded {
+            let pv = RectF::new(12.0, 274.0, (self.sidebar_w - 24.0).max(40.0), 178.0);
+            fill_rr(&mut self.pixmap, pv, 14.0, BG_STAGE);
+            stroke_rr(&mut self.pixmap, pv, 14.0, BORDER_SUBTLE, 1.0);
+            let sway_x = (self.anim_t * 1.1).sin() * 18.0;
+            let sway_y = (self.anim_t * 2.2).sin() * 6.0;
+            let angle = if cfg.glider_rotate { (self.anim_t * 1.1).cos() * 38.0 } else if cfg.lean { (self.anim_t * 1.1).cos() * 12.0 } else { 0.0 };
+            let cx = pv.x + pv.w / 2.0 + sway_x;
+            let cy = pv.y + 84.0 + sway_y;
+            stroke_circle(&mut self.pixmap, cx, cy, 20.0 + ((self.anim_t * 1.6).sin() * 0.5 + 0.5) * 10.0, ACCENT.with_alpha(0.24), 1.2);
+            draw_shape_glyph(&mut self.pixmap, cfg.shape, cx, cy, cfg.size_scale * 1.35, th.fill, th.stroke, th.accent, angle);
+        }
+
+        // Main Content Panels
         match self.tab {
             Tab::Look => {
                 for (i, s) in CursorShape::ALL.iter().enumerate() {
-                    let r = shape_rect(i);
+                    let r = self.shape_rect(i);
                     let active = cfg.shape == *s;
                     let hov = r.contains(self.hover_x, self.hover_y);
                     fill_rr(&mut self.pixmap, r, 14.0, if active { ACCENT.with_alpha(0.14) } else if hov { BG_CARD_HOVER } else { BG_CARD });
@@ -652,7 +802,7 @@ impl SettingsUi {
                     draw_shape_glyph(&mut self.pixmap, *s, r.x + r.w / 2.0, r.y + 42.0, 1.32, th.fill, th.stroke, th.accent, 0.0);
                 }
                 for i in 0..4 {
-                    let r = theme_rect(i);
+                    let r = self.theme_rect(i);
                     let t_idx = if i == 3 && cfg.theme_idx >= 3 { cfg.theme_idx } else { i.min(themes.len() - 1) };
                     let t = &themes[t_idx];
                     let active = cfg.theme_idx == t_idx;
@@ -661,104 +811,96 @@ impl SettingsUi {
                     stroke_rr(&mut self.pixmap, r, 12.0, if active { ACCENT } else { BORDER_SUBTLE }, if active { 1.5 } else { 1.0 });
                     fill_circle(&mut self.pixmap, r.x + 19.0, r.y + r.h / 2.0, 6.5, t.accent);
                 }
-                let sc = RectF::new(336.0, 508.0, 556.0, 84.0);
+                let sc = RectF::new(cx_base, 452.0, cw_base, 84.0);
                 fill_rr(&mut self.pixmap, sc, 14.0, BG_CARD);
                 stroke_rr(&mut self.pixmap, sc, 14.0, BORDER_SUBTLE, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(SLIDER_HIT.x, 549.0, SLIDER_HIT.w, 6.0), 3.0, TRACK_OFF);
+                let sl = self.size_slider_hit();
+                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w, 6.0), 3.0, TRACK_OFF);
                 let frac = ((cfg.size_scale - 0.8) / 1.1).clamp(0.0, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(SLIDER_HIT.x, 549.0, SLIDER_HIT.w * frac, 6.0), 3.0, ACCENT);
-                fill_circle(&mut self.pixmap, SLIDER_HIT.x + SLIDER_HIT.w * frac, 552.0, 9.5, Rgba::new(242, 244, 248, 255));
+                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * frac, 6.0), 3.0, ACCENT);
+                fill_circle(&mut self.pixmap, sl.x + sl.w * frac, sl.y + 14.0, 9.5, Rgba::new(242, 244, 248, 255));
             }
             Tab::Feel => {
-                fill_rr(&mut self.pixmap, RectF::new(336.0, 182.0, 556.0, 50.0), 13.0, BG_CARD);
-                stroke_rr(&mut self.pixmap, RectF::new(336.0, 182.0, 556.0, 50.0), 13.0, BORDER_SUBTLE, 1.0);
+                fill_rr(&mut self.pixmap, RectF::new(cx_base, 114.0, cw_base, 50.0), 13.0, BG_CARD);
+                stroke_rr(&mut self.pixmap, RectF::new(cx_base, 114.0, cw_base, 50.0), 13.0, BORDER_SUBTLE, 1.0);
                 let ap = if cfg.glider_rotate { 2 } else if cfg.lean { 1 } else { 0 };
                 for i in 0..3 {
-                    let r = preset_rect(i);
+                    let r = self.preset_rect(i);
                     if i == ap { fill_rr(&mut self.pixmap, r, 9.0, ACCENT.with_alpha(0.22)); stroke_rr(&mut self.pixmap, r, 9.0, ACCENT, 1.3); }
                     else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, Rgba::new(255, 255, 255, 10)); }
                 }
 
-                // Smart Snap Mode selector
-                fill_rr(&mut self.pixmap, RectF::new(336.0, 262.0, 556.0, 48.0), 13.0, BG_CARD);
-                stroke_rr(&mut self.pixmap, RectF::new(336.0, 262.0, 556.0, 48.0), 13.0, BORDER_SUBTLE, 1.0);
+                fill_rr(&mut self.pixmap, RectF::new(cx_base, 198.0, cw_base, 48.0), 13.0, BG_CARD);
+                stroke_rr(&mut self.pixmap, RectF::new(cx_base, 198.0, cw_base, 48.0), 13.0, BORDER_SUBTLE, 1.0);
                 let sm = if cfg.snap_mode == SnapMode::FocusLens { 1 } else { 0 };
                 for i in 0..2 {
-                    let r = snap_mode_rect(i);
+                    let r = self.snap_mode_rect(i);
                     if i == sm { fill_rr(&mut self.pixmap, r, 9.0, SAGE.with_alpha(0.22)); stroke_rr(&mut self.pixmap, r, 9.0, SAGE, 1.3); }
                     else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, Rgba::new(255, 255, 255, 10)); }
                 }
 
                 let vals = [cfg.motion_blur, cfg.ripples, cfg.sparks, cfg.idle_breath, cfg.smart_snap, cfg.find_on_shake];
                 for (i, on) in vals.iter().enumerate() {
-                    let r = feel_grid_rect(i);
+                    let r = self.feel_grid_rect(i);
                     let hov = r.contains(self.hover_x, self.hover_y);
                     fill_rr(&mut self.pixmap, r, 12.0, if hov { BG_CARD_HOVER } else { BG_CARD });
                     stroke_rr(&mut self.pixmap, r, 12.0, if *on { ACCENT.with_alpha(0.35) } else { BORDER_SUBTLE }, 1.0);
-                    let pill = RectF::new(r.x + r.w - 56.0, r.y + 17.0, 42.0, 24.0);
+                    let pill = RectF::new(r.x + r.w - 56.0, r.y + 19.0, 42.0, 24.0);
                     fill_rr(&mut self.pixmap, pill, 12.0, if *on { ACCENT } else { TRACK_OFF });
                     fill_circle(&mut self.pixmap, if *on { pill.x + 29.0 } else { pill.x + 13.0 }, pill.y + 12.0, 8.5, Rgba::new(248, 250, 252, 255));
                 }
 
-                // Smart Snap Brightness / Glow Slider Card
-                let sc = RectF::new(336.0, 534.0, 556.0, 58.0);
+                let sc = RectF::new(cx_base, 492.0, cw_base, 72.0);
                 fill_rr(&mut self.pixmap, sc, 13.0, BG_CARD);
                 stroke_rr(&mut self.pixmap, sc, 13.0, BORDER_SUBTLE, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(SNAP_SLIDER_HIT.x, 569.0, SNAP_SLIDER_HIT.w, 5.5), 3.0, TRACK_OFF);
+                let sl = self.snap_slider_hit();
+                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w, 6.0), 3.0, TRACK_OFF);
                 let sfrac = ((cfg.snap_opacity - 0.15) / 0.85).clamp(0.0, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(SNAP_SLIDER_HIT.x, 569.0, SNAP_SLIDER_HIT.w * sfrac, 5.5), 3.0, SAGE);
-                fill_circle(&mut self.pixmap, SNAP_SLIDER_HIT.x + SNAP_SLIDER_HIT.w * sfrac, 571.5, 8.5, Rgba::new(248, 250, 252, 255));
+                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * sfrac, 6.0), 3.0, SAGE);
+                fill_circle(&mut self.pixmap, sl.x + sl.w * sfrac, sl.y + 14.0, 9.0, Rgba::new(248, 250, 252, 255));
             }
             Tab::System => {
                 let vals = [cfg.hide_native, cfg.game_auto_pause, cfg.auto_start];
                 for (i, on) in vals.iter().enumerate() {
-                    let r = sys_row_rect(i);
+                    let r = self.sys_row_rect(i);
                     let hov = r.contains(self.hover_x, self.hover_y);
                     fill_rr(&mut self.pixmap, r, 14.0, if hov { BG_CARD_HOVER } else { BG_CARD });
                     stroke_rr(&mut self.pixmap, r, 14.0, BORDER_SUBTLE, 1.0);
-                    let pill = RectF::new(r.x + r.w - 64.0, r.y + 19.0, 46.0, 28.0);
+                    let pill = RectF::new(r.x + r.w - 64.0, r.y + 20.0, 46.0, 28.0);
                     fill_rr(&mut self.pixmap, pill, 14.0, if *on { SAGE } else { TRACK_OFF });
                     fill_circle(&mut self.pixmap, if *on { pill.x + 32.0 } else { pill.x + 14.0 }, pill.y + 14.0, 10.0, Rgba::new(248, 250, 252, 255));
                 }
-                for (btn, col) in [(SYS_QUIT_BTN, DANGER), (SYS_UPDATE_BTN, ACCENT), (SYS_FOLDER_BTN, SAGE)] {
-                    let hov = btn.contains(self.hover_x, self.hover_y);
-                    fill_rr(&mut self.pixmap, btn, 12.0, col.with_alpha(if hov { 0.28 } else { 0.16 }));
-                    stroke_rr(&mut self.pixmap, btn, 12.0, col.with_alpha(0.65), 1.2);
+                for (i, col) in [DANGER, ACCENT, SAGE].iter().enumerate() {
+                    let b = self.sys_btn_rect(i);
+                    let hov = b.contains(self.hover_x, self.hover_y);
+                    fill_rr(&mut self.pixmap, b, 12.0, col.with_alpha(if hov { 0.28 } else { 0.16 }));
+                    stroke_rr(&mut self.pixmap, b, 12.0, col.with_alpha(0.65), 1.2);
                 }
-                fill_rr(&mut self.pixmap, RectF::new(336.0, 490.0, 556.0, 96.0), 14.0, BG_CARD);
-                stroke_rr(&mut self.pixmap, RectF::new(336.0, 490.0, 556.0, 96.0), 14.0, BORDER_SUBTLE, 1.0);
+                fill_rr(&mut self.pixmap, RectF::new(cx_base, 444.0, cw_base, 120.0), 14.0, BG_CARD);
+                stroke_rr(&mut self.pixmap, RectF::new(cx_base, 444.0, cw_base, 120.0), 14.0, BORDER_SUBTLE, 1.0);
             }
         }
 
-        for (s, d) in self.pixmap.data().chunks_exact(4).zip(self.bgra_buf.chunks_exact_mut(4)) {
-            d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = 255;
+        // 1) Copy tiny-skia RGBA -> OFFSCREEN DIB BGRA buffer (invisible to screen!)
+        let out_slice = std::slice::from_raw_parts_mut(self.bits_ptr as *mut u8, (UI_W * UI_H * 4) as usize);
+        for (s, d) in self.pixmap.data().chunks_exact(4).zip(out_slice.chunks_exact_mut(4)) {
+            d[0] = s[2];
+            d[1] = s[1];
+            d[2] = s[0];
+            d[3] = 255;
         }
-        let hdc = GetDC(self.hwnd);
-        let bmi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: UI_W, biHeight: -UI_H, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        StretchDIBits(hdc, 0, 0, UI_W, UI_H, 0, 0, UI_W, UI_H, Some(self.bgra_buf.as_ptr() as *const _), &bmi, DIB_RGB_COLORS, SRCCOPY);
 
-        let _ = SetBkMode(hdc, TRANSPARENT);
-        let face = wide("Segoe UI");
-        let f_title = CreateFontW(-19, 0, 0, 0, FW_BOLD.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
-        let f_sec = CreateFontW(-14, 0, 0, 0, FW_SEMIBOLD.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
-        let f_btn = CreateFontW(-13, 0, 0, 0, FW_MEDIUM.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
-        let f_sub = CreateFontW(-12, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()));
-
-        let txt = |font, color: u32, text: &str, rect: RectF, flags| {
-            let old = SelectObject(hdc, font);
-            let _ = SetTextColor(hdc, COLORREF(color));
+        // 2) Draw ALL crisp Segoe UI text directly onto OFFSCREEN mem_dc (ZERO flicker!)
+        let mdc = self.mem_dc;
+        let _ = SetBkMode(mdc, TRANSPARENT);
+        let txt = |font: HFONT, color: u32, text: &str, rect: RectF, flags| {
+            let old = SelectObject(mdc, font);
+            let _ = SetTextColor(mdc, COLORREF(color));
             let mut wr = rect.to_win_rect();
             let mut w = wide(text);
             let n = w.len() - 1;
-            let _ = DrawTextW(hdc, &mut w[..n], &mut wr, flags | DT_NOPREFIX);
-            SelectObject(hdc, old);
+            let _ = DrawTextW(mdc, &mut w[..n], &mut wr, flags | DT_NOPREFIX);
+            SelectObject(mdc, old);
         };
 
         let c_white = 0x00F8F4F2u32;
@@ -767,96 +909,97 @@ impl SettingsUi {
         let c_sage = ((SAGE.b as u32) << 16) | ((SAGE.g as u32) << 8) | (SAGE.r as u32);
         let c_danger = ((DANGER.b as u32) << 16) | ((DANGER.g as u32) << 8) | (DANGER.r as u32);
 
-        txt(f_title, c_white, "Smooth Cursor", RectF::new(76.0, 17.0, 260.0, 24.0), DT_LEFT | DT_SINGLELINE);
+        // Header Text
+        txt(self.f_title, c_white, "Smooth Cursor", RectF::new(lx + 46.0, 14.0, 260.0, 24.0), DT_LEFT | DT_SINGLELINE);
         let sub_hdr = format!("v{}  ·  Zero-latency engine with Smart Snap & Watchdog", APP_VERSION);
-        txt(f_sub, c_muted, &sub_hdr, RectF::new(76.0, 41.0, 420.0, 18.0), DT_LEFT | DT_SINGLELINE);
+        txt(self.f_sub, c_muted, &sub_hdr, RectF::new(lx + 46.0, 38.0, 460.0, 18.0), DT_LEFT | DT_SINGLELINE);
+        txt(self.f_btn, c_white, "—", MIN_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        txt(self.f_sub, c_white, "Hide", HIDE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        txt(self.f_btn, c_white, "×", CLOSE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-        let st_lbl = if !cfg.enabled { "Paused" } else if auto_pause_reason.is_some() { "Auto-Paused" } else { "Running" };
-        txt(f_btn, c_white, st_lbl, RectF::new(POWER_BTN.x + 26.0, POWER_BTN.y, POWER_BTN.w - 30.0, POWER_BTN.h), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(f_btn, c_white, "—", MIN_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(f_sub, c_white, "Hide", HIDE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(f_btn, c_white, "×", CLOSE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        // Sidebar Labels (shown cleanly when drawer is expanded)
+        if expanded {
+            for (i, t) in Tab::ALL.iter().enumerate() {
+                let r = self.nav_rect(i);
+                let col = if self.tab == *t { c_white } else { c_muted };
+                txt(self.f_sec, col, t.label(), RectF::new(r.x + 44.0, r.y, r.w - 50.0, r.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            }
+            let st_lbl = if !cfg.enabled { "Paused" } else if auto_pause_reason.is_some() { "Auto-Paused" } else { "Running" };
+            txt(self.f_btn, c_white, st_lbl, RectF::new(pr.x + 34.0, pr.y, pr.w - 40.0, pr.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        txt(f_sub, c_muted, "Live Preview", RectF::new(PREVIEW_CARD.x, PREVIEW_CARD.y + 18.0, PREVIEW_CARD.w, 18.0), DT_CENTER | DT_SINGLELINE);
-        txt(f_sec, c_white, cfg.shape.name(), RectF::new(PREVIEW_CARD.x, PREVIEW_CARD.y + 260.0, PREVIEW_CARD.w, 22.0), DT_CENTER | DT_SINGLELINE);
-        let info = format!("{}  ·  {:.2}x", th.name, cfg.size_scale);
-        txt(f_sub, c_muted, &info, RectF::new(PREVIEW_CARD.x, PREVIEW_CARD.y + 284.0, PREVIEW_CARD.w, 18.0), DT_CENTER | DT_SINGLELINE);
-
-        txt(f_sec, c_white, "Quick Shortcuts", RectF::new(SHORTCUT_CARD.x + 18.0, SHORTCUT_CARD.y + 14.0, 200.0, 20.0), DT_LEFT | DT_SINGLELINE);
-        txt(f_sub, c_muted, "Ctrl+Alt+O    Show / hide window", RectF::new(SHORTCUT_CARD.x + 18.0, SHORTCUT_CARD.y + 44.0, 250.0, 18.0), DT_LEFT | DT_SINGLELINE);
-        txt(f_sub, c_muted, "Ctrl+Alt+F    Find my cursor pulse", RectF::new(SHORTCUT_CARD.x + 18.0, SHORTCUT_CARD.y + 68.0, 250.0, 18.0), DT_LEFT | DT_SINGLELINE);
-        txt(f_sub, c_muted, "Ctrl+Alt+P    Pause / resume", RectF::new(SHORTCUT_CARD.x + 18.0, SHORTCUT_CARD.y + 92.0, 250.0, 18.0), DT_LEFT | DT_SINGLELINE);
-        txt(f_sub, c_muted, "Ctrl+Alt+Q    Quit & restore cursor", RectF::new(SHORTCUT_CARD.x + 18.0, SHORTCUT_CARD.y + 116.0, 250.0, 18.0), DT_LEFT | DT_SINGLELINE);
-
-        for (i, t) in Tab::ALL.iter().enumerate() {
-            txt(f_sec, if self.tab == *t { c_white } else { c_muted }, t.label(), tab_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            // Live Preview Labels inside Sidebar
+            txt(self.f_sub, c_muted, "Live Preview", RectF::new(12.0, 286.0, self.sidebar_w - 24.0, 18.0), DT_CENTER | DT_SINGLELINE);
+            txt(self.f_btn, c_white, cfg.shape.name(), RectF::new(12.0, 404.0, self.sidebar_w - 24.0, 20.0), DT_CENTER | DT_SINGLELINE);
+            let pinfo = format!("{:.2}x", cfg.size_scale);
+            txt(self.f_sub, c_muted, &pinfo, RectF::new(12.0, 424.0, self.sidebar_w - 24.0, 16.0), DT_CENTER | DT_SINGLELINE);
         }
 
+        // Main Content Text
         match self.tab {
             Tab::Look => {
-                txt(f_sec, c_white, "Cursor Shape", RectF::new(336.0, 158.0, 200.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sec, c_white, "Cursor Shape", RectF::new(cx_base, 88.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
                 let labels = ["Classic", "Rounded", "Stealth Jet", "Hollow", "Fluid Drop", "Zen Ring", "Crosshair", "Pixel"];
                 for (i, lbl) in labels.iter().enumerate() {
-                    let r = shape_rect(i);
-                    txt(f_sub, if cfg.shape == CursorShape::ALL[i] { c_white } else { c_muted }, lbl, RectF::new(r.x, r.y + 72.0, r.w, 22.0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    let r = self.shape_rect(i);
+                    txt(self.f_sub, if cfg.shape == CursorShape::ALL[i] { c_white } else { c_muted }, lbl, RectF::new(r.x, r.y + 74.0, r.w, 22.0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
-                let th_hdr = format!("Color Theme ({} loaded · custom TOML in themes/)", themes.len());
-                txt(f_sec, c_white, &th_hdr, RectF::new(336.0, 416.0, 500.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                let th_hdr = format!("Color Theme ({} loaded · drop custom .toml in themes/)", themes.len());
+                txt(self.f_sec, c_white, &th_hdr, RectF::new(cx_base, 354.0, cw_base, 20.0), DT_LEFT | DT_SINGLELINE);
                 for i in 0..4 {
-                    let r = theme_rect(i);
+                    let r = self.theme_rect(i);
                     let t_idx = if i == 3 && cfg.theme_idx >= 3 { cfg.theme_idx } else { i.min(themes.len() - 1) };
                     let short = themes[t_idx].name.split_whitespace().next().unwrap_or("Theme");
                     let lbl = if i == 3 && themes.len() > 4 { format!("{} »", short) } else { short.to_string() };
-                    txt(f_btn, if cfg.theme_idx == t_idx { c_white } else { c_muted }, &lbl, RectF::new(r.x + 32.0, r.y, r.w - 38.0, r.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    txt(self.f_btn, if cfg.theme_idx == t_idx { c_white } else { c_muted }, &lbl, RectF::new(r.x + 32.0, r.y, r.w - 38.0, r.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 }
-                txt(f_sec, c_white, "Pointer Size", RectF::new(356.0, 520.0, 180.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sec, c_white, "Pointer Size", RectF::new(cx_base + 20.0, 468.0, 200.0, 20.0), DT_LEFT | DT_SINGLELINE);
                 let sz = format!("{:.2}x", cfg.size_scale);
-                txt(f_sec, c_acc, &sz, RectF::new(776.0, 520.0, 96.0, 20.0), DT_CENTER | DT_SINGLELINE);
+                txt(self.f_sec, c_acc, &sz, RectF::new(cx_base + cw_base - 96.0, 468.0, 76.0, 20.0), DT_CENTER | DT_SINGLELINE);
             }
             Tab::Feel => {
-                txt(f_sec, c_white, "Movement Style", RectF::new(336.0, 156.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                let presets = ["Natural (No Tilt)", "Gentle Lean", "Glider (Rotate)"];
+                txt(self.f_sec, c_white, "Movement Style", RectF::new(cx_base, 88.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                let presets = ["Natural (No Tilt)", "Gentle Lean", "Glider (Gravity)"];
                 for (i, lbl) in presets.iter().enumerate() {
                     let active = (i == 0 && !cfg.lean && !cfg.glider_rotate) || (i == 1 && cfg.lean && !cfg.glider_rotate) || (i == 2 && cfg.glider_rotate);
-                    txt(f_btn, if active { c_white } else { c_muted }, lbl, preset_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    txt(self.f_btn, if active { c_white } else { c_muted }, lbl, self.preset_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
-                txt(f_sec, c_white, "Smart Snap Style", RectF::new(336.0, 238.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sec, c_white, "Smart Snap Style", RectF::new(cx_base, 174.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);
                 let modes = ["Snap Halo (Outline + 0ms Tip)", "Focus Lens (Spotlight Pill)"];
                 for (i, lbl) in modes.iter().enumerate() {
                     let active = (i == 0 && cfg.snap_mode == SnapMode::Halo) || (i == 1 && cfg.snap_mode == SnapMode::FocusLens);
-                    txt(f_btn, if active { c_white } else { c_muted }, lbl, snap_mode_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    txt(self.f_btn, if active { c_white } else { c_muted }, lbl, self.snap_mode_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
                 let items = [
                     ("Motion Trail", "Contrail vapor ribbon"),
                     ("Click Ripples", "Expanding click rings"),
                     ("Click Sparks", "Light burst on click"),
-                    ("Gentle Breathing", "Alive pulse while resting"),
-                    ("Smart Snap", "Snap highlight on buttons"),
-                    ("Shake to Find", "Radar pulse on fast shake"),
+                    ("Idle Float & Breath", "Live wallpaper sway"),
+                    ("Smart Snap", "Highlight buttons & rows"),
+                    ("Shake to Find", "Radar pulse on shake"),
                 ];
                 for (i, (title, desc)) in items.iter().enumerate() {
-                    let r = feel_grid_rect(i);
-                    txt(f_sec, c_white, title, RectF::new(r.x + 16.0, r.y + 10.0, 192.0, 19.0), DT_LEFT | DT_SINGLELINE);
-                    txt(f_sub, c_muted, desc, RectF::new(r.x + 16.0, r.y + 30.0, 196.0, 17.0), DT_LEFT | DT_SINGLELINE);
+                    let r = self.feel_grid_rect(i);
+                    txt(self.f_sec, c_white, title, RectF::new(r.x + 16.0, r.y + 11.0, r.w - 78.0, 19.0), DT_LEFT | DT_SINGLELINE);
+                    txt(self.f_sub, c_muted, desc, RectF::new(r.x + 16.0, r.y + 32.0, r.w - 78.0, 17.0), DT_LEFT | DT_SINGLELINE);
                 }
-                txt(f_sec, c_white, "Smart Snap Glow & Opacity", RectF::new(356.0, 542.0, 240.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sec, c_white, "Smart Snap Glow & Opacity", RectF::new(cx_base + 20.0, 504.0, 260.0, 18.0), DT_LEFT | DT_SINGLELINE);
                 let spct = format!("{}%", (cfg.snap_opacity * 100.0).round() as u32);
-                txt(f_sec, c_sage, &spct, RectF::new(800.0, 542.0, 72.0, 18.0), DT_CENTER | DT_SINGLELINE);
+                txt(self.f_sec, c_sage, &spct, RectF::new(cx_base + cw_base - 92.0, 504.0, 72.0, 18.0), DT_CENTER | DT_SINGLELINE);
             }
             Tab::System => {
-                txt(f_sec, c_white, "Safety, Games & Persistence", RectF::new(336.0, 152.0, 320.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sec, c_white, "Safety, Games & Persistence", RectF::new(cx_base, 88.0, 320.0, 20.0), DT_LEFT | DT_SINGLELINE);
                 let rows = [
                     ("Hide Default Windows Cursor", "Watchdog-protected: always restores even on hard-kill"),
                     ("Game & Fullscreen Auto-Pause", "Automatically pauses in fullscreen games & excluded apps"),
                     ("Start with Windows", "Launch Smooth Cursor automatically when you sign in"),
                 ];
                 for (i, (title, desc)) in rows.iter().enumerate() {
-                    let r = sys_row_rect(i);
-                    txt(f_sec, c_white, title, RectF::new(r.x + 18.0, r.y + 12.0, 440.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                    txt(f_sub, c_muted, desc, RectF::new(r.x + 18.0, r.y + 34.0, 440.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                    let r = self.sys_row_rect(i);
+                    txt(self.f_sec, c_white, title, RectF::new(r.x + 18.0, r.y + 13.0, r.w - 92.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                    txt(self.f_sub, c_muted, desc, RectF::new(r.x + 18.0, r.y + 35.0, r.w - 92.0, 18.0), DT_LEFT | DT_SINGLELINE);
                 }
 
-                txt(f_btn, c_danger, "Quit & Restore", SYS_QUIT_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_btn, c_danger, "Quit & Restore", self.sys_btn_rect(0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 let u_lbl = match &self.update_status {
                     UpdateStatus::Idle => "Check Updates",
                     UpdateStatus::Checking => "Checking...",
@@ -864,8 +1007,8 @@ impl SettingsUi {
                     UpdateStatus::Available { .. } => "Install Update",
                     UpdateStatus::Error(_) => "Retry Check",
                 };
-                txt(f_btn, c_white, u_lbl, SYS_UPDATE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                txt(f_btn, c_sage, "Open Config", SYS_FOLDER_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_btn, c_white, u_lbl, self.sys_btn_rect(1), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_btn, c_sage, "Open Config", self.sys_btn_rect(2), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
                 let st_line = match auto_pause_reason {
                     Some(reason) => format!("Status: Auto-Paused ({})", reason),
@@ -877,16 +1020,30 @@ impl SettingsUi {
                         UpdateStatus::Error(e) => e.clone(),
                     },
                 };
-                txt(f_sec, c_white, "Live Status", RectF::new(356.0, 506.0, 200.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                txt(f_sub, c_muted, &st_line, RectF::new(356.0, 534.0, 516.0, 18.0), DT_LEFT | DT_SINGLELINE);
-                txt(f_sub, c_muted, "Close (×) exits & restores cursor · Hide minimizes to System Tray", RectF::new(356.0, 558.0, 516.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sec, c_white, "Live Status & Shortcuts", RectF::new(cx_base + 20.0, 460.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sub, c_muted, &st_line, RectF::new(cx_base + 20.0, 488.0, cw_base - 40.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sub, c_muted, "Ctrl+Alt+O  Panel  ·  Ctrl+Alt+F  Find  ·  Ctrl+Alt+P  Pause  ·  Ctrl+Alt+Q  Quit", RectF::new(cx_base + 20.0, 514.0, cw_base - 40.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sub, c_muted, "Close (×) exits & restores cursor · Hide minimizes to System Tray", RectF::new(cx_base + 20.0, 536.0, cw_base - 40.0, 18.0), DT_LEFT | DT_SINGLELINE);
             }
         }
 
-        let _ = DeleteObject(f_title);
-        let _ = DeleteObject(f_sec);
-        let _ = DeleteObject(f_btn);
-        let _ = DeleteObject(f_sub);
+        // 3) Single atomic BitBlt from offscreen buffer -> screen DC (100% ZERO flicker!)
+        let hdc = GetDC(self.hwnd);
+        let _ = BitBlt(hdc, 0, 0, UI_W, UI_H, mdc, 0, 0, SRCCOPY);
         let _ = ReleaseDC(self.hwnd, hdc);
+    }
+}
+
+impl Drop for SettingsUi {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DeleteObject(self.f_title);
+            let _ = DeleteObject(self.f_sec);
+            let _ = DeleteObject(self.f_btn);
+            let _ = DeleteObject(self.f_sub);
+            SelectObject(self.mem_dc, self.old_obj);
+            let _ = DeleteObject(self.mem_bmp);
+            let _ = DeleteDC(self.mem_dc);
+        }
     }
 }
