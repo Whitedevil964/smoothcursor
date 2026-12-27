@@ -16,8 +16,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetCursorPos, LoadCursorW, LoadImageW, RegisterClassW,
-    SendMessageW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, HICON, HTCAPTION, ICON_BIG,
+    CreateWindowExW, DefWindowProcW, GetCursorPos, GetWindowRect, LoadCursorW, LoadImageW,
+    RegisterClassW, SendMessageW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, HICON, HTCAPTION, ICON_BIG,
     ICON_SMALL, IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LWA_ALPHA, SWP_NOSIZE, SWP_NOZORDER,
     SW_HIDE, SW_MINIMIZE, SW_SHOW, WM_CLOSE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
     WM_NCLBUTTONDOWN, WM_PAINT, WM_SETICON, WNDCLASSW, WS_EX_LAYERED, WS_POPUP,
@@ -981,6 +981,25 @@ impl SettingsUi {
             f_sub: mk(-12, FW_MEDIUM.0 as i32),
             f_tiny: mk(-11, FW_NORMAL.0 as i32),
         }
+    }
+
+    pub unsafe fn is_stage_preview_active(&mut self) -> bool {
+        if !self.visible || self.tab == Tab::System {
+            self.hovering_stage = false;
+            return false;
+        }
+        if self.hovering_stage {
+            let mut pt = POINT::default();
+            let mut wr = RECT::default();
+            if GetCursorPos(&mut pt).is_ok() && GetWindowRect(self.hwnd, &mut wr).is_ok() {
+                let lx = (pt.x - wr.left) as f32;
+                let ly = (pt.y - wr.top) as f32;
+                if !STAGE_INTERACT.contains(lx, ly) || TAB_PILL_RECT.contains(lx, ly) {
+                    self.hovering_stage = false;
+                }
+            }
+        }
+        self.hovering_stage
     }
 
     pub unsafe fn set_visible(&mut self, show: bool) {

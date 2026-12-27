@@ -458,13 +458,21 @@ fn main() {
             }
 
             let active = cfg.enabled && auto_pause_reason.is_none();
+            let stage_preview = ui.is_stage_preview_active();
             sync_native_visibility(
                 hinstance,
                 active && cfg.hide_native,
                 &mut native_hidden,
                 &mut handles,
             );
-            let _ = ShowWindow(hwnd, if active { SW_SHOWNOACTIVATE } else { SW_HIDE });
+            let _ = ShowWindow(
+                hwnd,
+                if active && !stage_preview {
+                    SW_SHOWNOACTIVATE
+                } else {
+                    SW_HIDE
+                },
+            );
 
             let ui_elapsed = last_ui_draw.elapsed();
             if ui.visible && (ui_dirty || ui_elapsed >= Duration::from_millis(16)) {
@@ -512,7 +520,15 @@ fn main() {
             phys.update(pt.x as f32, pt.y as f32, state, &cfg, dt);
 
             let th = &themes[cfg.theme_idx];
-            let lens_active = snap.update(cfg.smart_snap, cfg.snap_mode, cfg.snap_opacity, th, phys.cur_x, phys.cur_y, dt);
+            let lens_active = snap.update(
+                cfg.smart_snap && !stage_preview,
+                cfg.snap_mode,
+                cfg.snap_opacity,
+                th,
+                phys.cur_x,
+                phys.cur_y,
+                dt,
+            );
             let target_dim = if lens_active { 0.25 } else { 1.0 };
             phys.lens_dim += (target_dim - phys.lens_dim) * (1.0 - (-18.0 * dt).exp());
 
@@ -522,7 +538,7 @@ fn main() {
                 && !cfg.idle_breath
                 && state != CursorState::Wait;
 
-            if !deep_idle {
+            if !deep_idle && !stage_preview {
                 let custom_pm = customs.get(cfg.custom_cursor_idx).map(|c| &c.pixmap);
                 renderer.render(&phys, &cfg, state, th, custom_pm);
                 std::ptr::copy_nonoverlapping(renderer.bgra_buf.as_ptr(), bits_ptr as *mut u8, renderer.bgra_buf.len());
