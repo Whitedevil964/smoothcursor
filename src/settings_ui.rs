@@ -30,16 +30,32 @@ use crate::updater::{self, UpdateStatus, APP_VERSION};
 pub const UI_W: i32 = 940;
 pub const UI_H: i32 = 620;
 
-const BG_WINDOW: Rgba = Rgba::new(15, 18, 25, 255);
-const BG_SIDEBAR: Rgba = Rgba::new(19, 23, 32, 255);
-const BG_CARD: Rgba = Rgba::new(26, 31, 41, 255);
-const BG_CARD_HOVER: Rgba = Rgba::new(36, 42, 55, 255);
-const BG_STAGE: Rgba = Rgba::new(21, 25, 34, 255);
-const BORDER_SUBTLE: Rgba = Rgba::new(255, 255, 255, 24);
-const ACCENT: Rgba = Rgba::new(108, 140, 255, 255);
-const SAGE: Rgba = Rgba::new(79, 178, 134, 255);
-const TRACK_OFF: Rgba = Rgba::new(56, 62, 74, 255);
-const DANGER: Rgba = Rgba::new(224, 108, 117, 255);
+// Smooth Bright Light-Mode Palette (Warm Ivory + Switchable Emerald / Gold / Coral accents!)
+const BG_WINDOW: Rgba = Rgba::new(246, 247, 244, 255);      // #F6F7F4 Warm Porcelain Ivory
+const BG_SIDEBAR: Rgba = Rgba::new(236, 239, 233, 255);     // #ECEFE9 Soft Pearl
+const BG_CARD: Rgba = Rgba::new(255, 255, 255, 255);        // #FFFFFF Pure Crisp White
+const BG_CARD_HOVER: Rgba = Rgba::new(242, 245, 240, 255);  // #F2F5F0 Soft Tint
+const BG_STAGE: Rgba = Rgba::new(229, 234, 226, 255);       // #E5EAE2 Calm Soft Stage
+const BORDER_SUBTLE: Rgba = Rgba::new(30, 36, 33, 24);      // subtle crisp hairline
+const TRACK_OFF: Rgba = Rgba::new(209, 215, 206, 255);      // #D1D7CE
+const DANGER: Rgba = Rgba::new(217, 78, 90, 255);           // #D94E5A Soft Coral Red
+const SAGE: Rgba = Rgba::new(30, 158, 107, 255);            // #1E9E6B Fresh Emerald
+
+const UI_ACCENTS: [Rgba; 3] = [
+    Rgba::new(30, 158, 107, 255),  // 0: Emerald Green (#1E9E6B)
+    Rgba::new(201, 138, 26, 255),  // 1: Warm Gold (#C98A1A)
+    Rgba::new(217, 78, 90, 255),   // 2: Soft Coral Red (#D94E5A)
+];
+
+#[inline]
+fn ui_accent(idx: usize) -> Rgba {
+    UI_ACCENTS[idx.min(UI_ACCENTS.len() - 1)]
+}
+
+#[inline]
+fn rgb_to_bgr(c: Rgba) -> u32 {
+    ((c.b as u32) << 16) | ((c.g as u32) << 8) | (c.r as u32)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
@@ -309,6 +325,10 @@ const HIDE_BTN: RectF = RectF::new(834.0, 18.0, 50.0, 32.0);
 const CLOSE_BTN: RectF = RectF::new(892.0, 18.0, 34.0, 32.0);
 const BURGER_BTN: RectF = RectF::new(14.0, 18.0, 36.0, 34.0);
 
+fn accent_dot_rect(i: usize) -> RectF {
+    RectF::new(692.0 + i as f32 * 28.0, 22.0, 24.0, 24.0)
+}
+
 pub struct SettingsUi {
     pub hwnd: HWND,
     pub visible: bool,
@@ -343,7 +363,7 @@ unsafe extern "system" fn ui_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEMOVE => {
             let x = (lparam.0 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            if msg == WM_LBUTTONDOWN && y <= 66 && x >= 60 && x <= 780 {
+            if msg == WM_LBUTTONDOWN && y <= 66 && x >= 60 && x <= 682 {
                 let _ = ReleaseCapture();
                 let _ = SendMessageW(hwnd, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
                 return LRESULT(0);
@@ -402,8 +422,8 @@ impl SettingsUi {
 
         if let Some(ico) = icon_big { let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(ico.0 as isize)); }
         if let Some(ico) = icon_small { let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(ico.0 as isize)); }
-        // Clean frosted glass (93% opacity — crisp readability, subtle depth)
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 238, LWA_ALPHA);
+        // Solid warm-bright frosted glass (96% opacity — super crisp & airy!)
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 245, LWA_ALPHA);
         let rgn = CreateRoundRectRgn(0, 0, UI_W + 1, UI_H + 1, 20, 20);
         let _ = SetWindowRgn(hwnd, rgn, true);
         let _ = ShowWindow(hwnd, SW_SHOW);
@@ -587,6 +607,15 @@ impl SettingsUi {
                     dirty = true;
                     if BURGER_BTN.contains(x, y) {
                         self.sidebar_open = !self.sidebar_open;
+                    } else if accent_dot_rect(0).contains(x, y) {
+                        cfg.ui_accent = 0; // Emerald Green
+                        action = UiAction::Changed;
+                    } else if accent_dot_rect(1).contains(x, y) {
+                        cfg.ui_accent = 1; // Warm Gold
+                        action = UiAction::Changed;
+                    } else if accent_dot_rect(2).contains(x, y) {
+                        cfg.ui_accent = 2; // Soft Coral Red
+                        action = UiAction::Changed;
                     } else if MIN_BTN.contains(x, y) {
                         let _ = ShowWindow(self.hwnd, SW_MINIMIZE);
                     } else if HIDE_BTN.contains(x, y) {
@@ -704,24 +733,25 @@ impl SettingsUi {
         self.sidebar_w += (target_w - self.sidebar_w) * (1.0 - (-16.0 * dt.min(0.05)).exp());
         let expanded = self.sidebar_w > 125.0;
 
+        let accent = ui_accent(cfg.ui_accent);
         let th = &themes[cfg.theme_idx.min(themes.len().saturating_sub(1))];
         let cx_base = self.content_x();
         let cw_base = self.content_w();
 
         self.pixmap.fill(Color::from_rgba8(BG_WINDOW.r, BG_WINDOW.g, BG_WINDOW.b, 255));
 
-        // Left Slide-Out Sidebar Background
+        // Left Slide-Out Sidebar Background (soft pearl)
         fill_rr(&mut self.pixmap, RectF::new(0.0, 0.0, self.sidebar_w, UI_H as f32), 0.0, BG_SIDEBAR);
         fill_rr(&mut self.pixmap, RectF::new(self.sidebar_w, 0.0, 1.0, UI_H as f32), 0.0, BORDER_SUBTLE);
 
-        // Outer border
+        // Outer hairline border
         stroke_rr(&mut self.pixmap, RectF::new(0.5, 0.5, UI_W as f32 - 1.0, UI_H as f32 - 1.0), 10.0, BORDER_SUBTLE, 1.0);
 
         // Hamburger Menu Button (slides sidebar open / closed!)
         let bhov = BURGER_BTN.contains(self.hover_x, self.hover_y);
-        fill_rr(&mut self.pixmap, BURGER_BTN, 9.0, if bhov { BG_CARD_HOVER } else { Rgba::new(255, 255, 255, 10) });
+        fill_rr(&mut self.pixmap, BURGER_BTN, 9.0, if bhov { BG_CARD } else { Rgba::new(30, 36, 33, 14) });
         let mut bp = Paint::default();
-        bp.set_color(Color::from_rgba8(230, 234, 242, 255));
+        bp.set_color(Color::from_rgba8(30, 36, 33, 255));
         bp.anti_alias = true;
         let mut bpb = PathBuilder::new();
         for row in 0..3 {
@@ -736,20 +766,31 @@ impl SettingsUi {
         // Top Bar Divider
         fill_rr(&mut self.pixmap, RectF::new(self.sidebar_w + 1.0, 68.0, UI_W as f32 - self.sidebar_w - 1.0, 1.0), 0.0, BORDER_SUBTLE);
 
+        // 1-Click Bright UI Accent Swatches (Emerald Green / Warm Gold / Coral Red!)
+        for i in 0..3 {
+            let dr = accent_dot_rect(i);
+            let col = ui_accent(i);
+            let cx = dr.x + dr.w / 2.0;
+            let cy = dr.y + dr.h / 2.0;
+            if cfg.ui_accent == i {
+                stroke_circle(&mut self.pixmap, cx, cy, 10.5, col, 1.8);
+            }
+            fill_circle(&mut self.pixmap, cx, cy, 7.0, col);
+        }
+
         // Window Controls (Top-Right)
         for (btn, is_close) in [(MIN_BTN, false), (HIDE_BTN, false), (CLOSE_BTN, true)] {
             let hov = btn.contains(self.hover_x, self.hover_y);
-            fill_rr(&mut self.pixmap, btn, 8.0, if hov && is_close { DANGER.with_alpha(0.85) } else if hov { Rgba::new(255, 255, 255, 24) } else { Rgba::new(255, 255, 255, 9) });
+            fill_rr(&mut self.pixmap, btn, 8.0, if hov && is_close { DANGER } else if hov { Rgba::new(30, 36, 33, 24) } else { Rgba::new(30, 36, 33, 12) });
         }
 
-        // Fusion App Icon in Top Header (beside title)
+        // Fusion App Icon in Top Header
         let lx = self.sidebar_w + 24.0;
-        fill_rr(&mut self.pixmap, RectF::new(lx, 17.0, 34.0, 34.0), 10.0, Rgba::new(28, 34, 48, 255));
-        stroke_rr(&mut self.pixmap, RectF::new(lx, 17.0, 34.0, 34.0), 10.0, ACCENT.with_alpha(0.60), 1.2);
+        fill_rr(&mut self.pixmap, RectF::new(lx, 17.0, 34.0, 34.0), 10.0, accent);
         let mut up = PathBuilder::new(); up.move_to(lx + 10.0, 25.0); up.line_to(lx + 26.0, 34.0); up.line_to(lx + 17.0, 36.0); up.close();
-        if let Some(p) = up.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(245, 247, 252, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
+        if let Some(p) = up.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(255, 255, 255, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
         let mut lo = PathBuilder::new(); lo.move_to(lx + 10.0, 25.0); lo.line_to(lx + 17.0, 36.0); lo.line_to(lx + 14.0, 44.0); lo.close();
-        if let Some(p) = lo.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(108, 140, 255, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
+        if let Some(p) = lo.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(255, 255, 255, 190)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
 
         // Sidebar Navigation Items
         for (i, t) in Tab::ALL.iter().enumerate() {
@@ -757,23 +798,22 @@ impl SettingsUi {
             let active = self.tab == *t;
             let hov = r.contains(self.hover_x, self.hover_y);
             if active {
-                fill_rr(&mut self.pixmap, r, 10.0, ACCENT.with_alpha(0.18));
-                stroke_rr(&mut self.pixmap, r, 10.0, ACCENT.with_alpha(0.65), 1.2);
-                // Crisp left accent bar
-                fill_rr(&mut self.pixmap, RectF::new(r.x, r.y + 10.0, 3.5, r.h - 20.0), 2.0, ACCENT);
+                fill_rr(&mut self.pixmap, r, 10.0, accent.with_alpha(0.14));
+                stroke_rr(&mut self.pixmap, r, 10.0, accent.with_alpha(0.55), 1.2);
+                fill_rr(&mut self.pixmap, RectF::new(r.x, r.y + 10.0, 3.5, r.h - 20.0), 2.0, accent);
             } else if hov {
-                fill_rr(&mut self.pixmap, r, 10.0, Rgba::new(255, 255, 255, 11));
+                fill_rr(&mut self.pixmap, r, 10.0, Rgba::new(30, 36, 33, 12));
             }
-            let ic = if active { ACCENT } else { Rgba::new(154, 163, 178, 255) };
+            let ic = if active { accent } else { Rgba::new(100, 112, 104, 255) };
             draw_nav_icon(&mut self.pixmap, *t, r.x + 22.0, r.y + r.h / 2.0, ic);
         }
 
         // Sidebar Power Pill (bottom)
         let pr = self.power_rect();
-        let st_col = if !cfg.enabled || auto_pause_reason.is_some() { Rgba::new(148, 163, 184, 255) } else { SAGE };
+        let st_col = if !cfg.enabled || auto_pause_reason.is_some() { Rgba::new(120, 130, 124, 255) } else { accent };
         let p_hov = pr.contains(self.hover_x, self.hover_y);
-        fill_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(if p_hov { 0.24 } else { 0.16 }));
-        stroke_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(0.65), 1.2);
+        fill_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(if p_hov { 0.22 } else { 0.14 }));
+        stroke_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(0.55), 1.2);
         fill_circle(&mut self.pixmap, pr.x + 22.0, pr.y + pr.h / 2.0, 5.0, st_col);
 
         // Mini Live Preview strip inside expanded sidebar
@@ -786,8 +826,8 @@ impl SettingsUi {
             let angle = if cfg.glider_rotate { (self.anim_t * 1.1).cos() * 38.0 } else if cfg.lean { (self.anim_t * 1.1).cos() * 12.0 } else { 0.0 };
             let cx = pv.x + pv.w / 2.0 + sway_x;
             let cy = pv.y + 84.0 + sway_y;
-            stroke_circle(&mut self.pixmap, cx, cy, 20.0 + ((self.anim_t * 1.6).sin() * 0.5 + 0.5) * 10.0, ACCENT.with_alpha(0.24), 1.2);
-            draw_shape_glyph(&mut self.pixmap, cfg.shape, cx, cy, cfg.size_scale * 1.35, th.fill, th.stroke, th.accent, angle);
+            stroke_circle(&mut self.pixmap, cx, cy, 20.0 + ((self.anim_t * 1.6).sin() * 0.5 + 0.5) * 10.0, accent.with_alpha(0.32), 1.3);
+            draw_shape_glyph(&mut self.pixmap, cfg.shape, cx, cy, cfg.size_scale * 1.35, th.fill, Rgba::new(30, 36, 33, 255), accent, angle);
         }
 
         // Main Content Panels
@@ -797,9 +837,9 @@ impl SettingsUi {
                     let r = self.shape_rect(i);
                     let active = cfg.shape == *s;
                     let hov = r.contains(self.hover_x, self.hover_y);
-                    fill_rr(&mut self.pixmap, r, 14.0, if active { ACCENT.with_alpha(0.14) } else if hov { BG_CARD_HOVER } else { BG_CARD });
-                    stroke_rr(&mut self.pixmap, r, 14.0, if active { ACCENT } else { BORDER_SUBTLE }, if active { 1.6 } else { 1.0 });
-                    draw_shape_glyph(&mut self.pixmap, *s, r.x + r.w / 2.0, r.y + 42.0, 1.32, th.fill, th.stroke, th.accent, 0.0);
+                    fill_rr(&mut self.pixmap, r, 14.0, if active { accent.with_alpha(0.12) } else if hov { BG_CARD_HOVER } else { BG_CARD });
+                    stroke_rr(&mut self.pixmap, r, 14.0, if active { accent } else { BORDER_SUBTLE }, if active { 1.7 } else { 1.0 });
+                    draw_shape_glyph(&mut self.pixmap, *s, r.x + r.w / 2.0, r.y + 42.0, 1.32, Rgba::new(30, 36, 33, 255), Rgba::new(255, 255, 255, 255), accent, 0.0);
                 }
                 for i in 0..4 {
                     let r = self.theme_rect(i);
@@ -807,8 +847,8 @@ impl SettingsUi {
                     let t = &themes[t_idx];
                     let active = cfg.theme_idx == t_idx;
                     let hov = r.contains(self.hover_x, self.hover_y);
-                    fill_rr(&mut self.pixmap, r, 12.0, if active { ACCENT.with_alpha(0.14) } else if hov { BG_CARD_HOVER } else { BG_CARD });
-                    stroke_rr(&mut self.pixmap, r, 12.0, if active { ACCENT } else { BORDER_SUBTLE }, if active { 1.5 } else { 1.0 });
+                    fill_rr(&mut self.pixmap, r, 12.0, if active { accent.with_alpha(0.12) } else if hov { BG_CARD_HOVER } else { BG_CARD });
+                    stroke_rr(&mut self.pixmap, r, 12.0, if active { accent } else { BORDER_SUBTLE }, if active { 1.6 } else { 1.0 });
                     fill_circle(&mut self.pixmap, r.x + 19.0, r.y + r.h / 2.0, 6.5, t.accent);
                 }
                 let sc = RectF::new(cx_base, 452.0, cw_base, 84.0);
@@ -817,8 +857,9 @@ impl SettingsUi {
                 let sl = self.size_slider_hit();
                 fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w, 6.0), 3.0, TRACK_OFF);
                 let frac = ((cfg.size_scale - 0.8) / 1.1).clamp(0.0, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * frac, 6.0), 3.0, ACCENT);
-                fill_circle(&mut self.pixmap, sl.x + sl.w * frac, sl.y + 14.0, 9.5, Rgba::new(242, 244, 248, 255));
+                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * frac, 6.0), 3.0, accent);
+                fill_circle(&mut self.pixmap, sl.x + sl.w * frac, sl.y + 14.0, 10.0, accent);
+                fill_circle(&mut self.pixmap, sl.x + sl.w * frac, sl.y + 14.0, 4.5, Rgba::new(255, 255, 255, 255));
             }
             Tab::Feel => {
                 fill_rr(&mut self.pixmap, RectF::new(cx_base, 114.0, cw_base, 50.0), 13.0, BG_CARD);
@@ -826,8 +867,8 @@ impl SettingsUi {
                 let ap = if cfg.glider_rotate { 2 } else if cfg.lean { 1 } else { 0 };
                 for i in 0..3 {
                     let r = self.preset_rect(i);
-                    if i == ap { fill_rr(&mut self.pixmap, r, 9.0, ACCENT.with_alpha(0.22)); stroke_rr(&mut self.pixmap, r, 9.0, ACCENT, 1.3); }
-                    else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, Rgba::new(255, 255, 255, 10)); }
+                    if i == ap { fill_rr(&mut self.pixmap, r, 9.0, accent.with_alpha(0.16)); stroke_rr(&mut self.pixmap, r, 9.0, accent, 1.4); }
+                    else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, BG_CARD_HOVER); }
                 }
 
                 fill_rr(&mut self.pixmap, RectF::new(cx_base, 198.0, cw_base, 48.0), 13.0, BG_CARD);
@@ -835,8 +876,8 @@ impl SettingsUi {
                 let sm = if cfg.snap_mode == SnapMode::FocusLens { 1 } else { 0 };
                 for i in 0..2 {
                     let r = self.snap_mode_rect(i);
-                    if i == sm { fill_rr(&mut self.pixmap, r, 9.0, SAGE.with_alpha(0.22)); stroke_rr(&mut self.pixmap, r, 9.0, SAGE, 1.3); }
-                    else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, Rgba::new(255, 255, 255, 10)); }
+                    if i == sm { fill_rr(&mut self.pixmap, r, 9.0, accent.with_alpha(0.16)); stroke_rr(&mut self.pixmap, r, 9.0, accent, 1.4); }
+                    else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, BG_CARD_HOVER); }
                 }
 
                 let vals = [cfg.motion_blur, cfg.ripples, cfg.sparks, cfg.idle_breath, cfg.smart_snap, cfg.find_on_shake];
@@ -844,10 +885,10 @@ impl SettingsUi {
                     let r = self.feel_grid_rect(i);
                     let hov = r.contains(self.hover_x, self.hover_y);
                     fill_rr(&mut self.pixmap, r, 12.0, if hov { BG_CARD_HOVER } else { BG_CARD });
-                    stroke_rr(&mut self.pixmap, r, 12.0, if *on { ACCENT.with_alpha(0.35) } else { BORDER_SUBTLE }, 1.0);
+                    stroke_rr(&mut self.pixmap, r, 12.0, if *on { accent.with_alpha(0.45) } else { BORDER_SUBTLE }, 1.1);
                     let pill = RectF::new(r.x + r.w - 56.0, r.y + 19.0, 42.0, 24.0);
-                    fill_rr(&mut self.pixmap, pill, 12.0, if *on { ACCENT } else { TRACK_OFF });
-                    fill_circle(&mut self.pixmap, if *on { pill.x + 29.0 } else { pill.x + 13.0 }, pill.y + 12.0, 8.5, Rgba::new(248, 250, 252, 255));
+                    fill_rr(&mut self.pixmap, pill, 12.0, if *on { accent } else { TRACK_OFF });
+                    fill_circle(&mut self.pixmap, if *on { pill.x + 29.0 } else { pill.x + 13.0 }, pill.y + 12.0, 8.5, Rgba::new(255, 255, 255, 255));
                 }
 
                 let sc = RectF::new(cx_base, 492.0, cw_base, 72.0);
@@ -856,8 +897,9 @@ impl SettingsUi {
                 let sl = self.snap_slider_hit();
                 fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w, 6.0), 3.0, TRACK_OFF);
                 let sfrac = ((cfg.snap_opacity - 0.15) / 0.85).clamp(0.0, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * sfrac, 6.0), 3.0, SAGE);
-                fill_circle(&mut self.pixmap, sl.x + sl.w * sfrac, sl.y + 14.0, 9.0, Rgba::new(248, 250, 252, 255));
+                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * sfrac, 6.0), 3.0, accent);
+                fill_circle(&mut self.pixmap, sl.x + sl.w * sfrac, sl.y + 14.0, 9.5, accent);
+                fill_circle(&mut self.pixmap, sl.x + sl.w * sfrac, sl.y + 14.0, 4.2, Rgba::new(255, 255, 255, 255));
             }
             Tab::System => {
                 let vals = [cfg.hide_native, cfg.game_auto_pause, cfg.auto_start];
@@ -867,14 +909,14 @@ impl SettingsUi {
                     fill_rr(&mut self.pixmap, r, 14.0, if hov { BG_CARD_HOVER } else { BG_CARD });
                     stroke_rr(&mut self.pixmap, r, 14.0, BORDER_SUBTLE, 1.0);
                     let pill = RectF::new(r.x + r.w - 64.0, r.y + 20.0, 46.0, 28.0);
-                    fill_rr(&mut self.pixmap, pill, 14.0, if *on { SAGE } else { TRACK_OFF });
-                    fill_circle(&mut self.pixmap, if *on { pill.x + 32.0 } else { pill.x + 14.0 }, pill.y + 14.0, 10.0, Rgba::new(248, 250, 252, 255));
+                    fill_rr(&mut self.pixmap, pill, 14.0, if *on { accent } else { TRACK_OFF });
+                    fill_circle(&mut self.pixmap, if *on { pill.x + 32.0 } else { pill.x + 14.0 }, pill.y + 14.0, 10.0, Rgba::new(255, 255, 255, 255));
                 }
-                for (i, col) in [DANGER, ACCENT, SAGE].iter().enumerate() {
+                for (i, col) in [DANGER, accent, SAGE].iter().enumerate() {
                     let b = self.sys_btn_rect(i);
                     let hov = b.contains(self.hover_x, self.hover_y);
-                    fill_rr(&mut self.pixmap, b, 12.0, col.with_alpha(if hov { 0.28 } else { 0.16 }));
-                    stroke_rr(&mut self.pixmap, b, 12.0, col.with_alpha(0.65), 1.2);
+                    fill_rr(&mut self.pixmap, b, 12.0, col.with_alpha(if hov { 0.22 } else { 0.12 }));
+                    stroke_rr(&mut self.pixmap, b, 12.0, col.with_alpha(0.65), 1.3);
                 }
                 fill_rr(&mut self.pixmap, RectF::new(cx_base, 444.0, cw_base, 120.0), 14.0, BG_CARD);
                 stroke_rr(&mut self.pixmap, RectF::new(cx_base, 444.0, cw_base, 120.0), 14.0, BORDER_SUBTLE, 1.0);
@@ -903,19 +945,20 @@ impl SettingsUi {
             SelectObject(mdc, old);
         };
 
-        let c_white = 0x00F8F4F2u32;
-        let c_muted = 0x00B2A39Au32;
-        let c_acc = ((ACCENT.b as u32) << 16) | ((ACCENT.g as u32) << 8) | (ACCENT.r as u32);
-        let c_sage = ((SAGE.b as u32) << 16) | ((SAGE.g as u32) << 8) | (SAGE.r as u32);
-        let c_danger = ((DANGER.b as u32) << 16) | ((DANGER.g as u32) << 8) | (DANGER.r as u32);
+        let c_white = rgb_to_bgr(Rgba::new(30, 36, 33, 255));      // deep forest charcoal (primary text on light!)
+        let c_muted = rgb_to_bgr(Rgba::new(100, 112, 104, 255));   // calm slate moss (secondary text!)
+        let c_acc = rgb_to_bgr(accent);
+        let c_sage = rgb_to_bgr(SAGE);
+        let c_danger = rgb_to_bgr(DANGER);
+        let c_close_txt = if CLOSE_BTN.contains(self.hover_x, self.hover_y) { 0x00FFFFFFu32 } else { c_white };
 
         // Header Text
         txt(self.f_title, c_white, "Smooth Cursor", RectF::new(lx + 46.0, 14.0, 260.0, 24.0), DT_LEFT | DT_SINGLELINE);
-        let sub_hdr = format!("v{}  ·  Zero-latency engine with Smart Snap & Watchdog", APP_VERSION);
-        txt(self.f_sub, c_muted, &sub_hdr, RectF::new(lx + 46.0, 38.0, 460.0, 18.0), DT_LEFT | DT_SINGLELINE);
+        let sub_hdr = format!("v{}  ·  Bright Studio  ·  Green / Gold / Coral", APP_VERSION);
+        txt(self.f_sub, c_muted, &sub_hdr, RectF::new(lx + 46.0, 38.0, 360.0, 18.0), DT_LEFT | DT_SINGLELINE);
         txt(self.f_btn, c_white, "—", MIN_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         txt(self.f_sub, c_white, "Hide", HIDE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(self.f_btn, c_white, "×", CLOSE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        txt(self.f_btn, c_close_txt, "×", CLOSE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
         // Sidebar Labels (shown cleanly when drawer is expanded)
         if expanded {

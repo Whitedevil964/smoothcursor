@@ -203,6 +203,7 @@ pub struct AppSettings {
     pub smart_snap: bool,
     pub snap_mode: SnapMode,
     pub snap_opacity: f32,
+    pub ui_accent: usize, // 0 = Emerald Green, 1 = Warm Gold, 2 = Coral Red
     pub game_auto_pause: bool,
     pub find_on_shake: bool,
     pub auto_start: bool,
@@ -226,6 +227,7 @@ impl Default for AppSettings {
             smart_snap: true,
             snap_mode: SnapMode::Halo,
             snap_opacity: 0.70,
+            ui_accent: 0,
             game_auto_pause: true,
             find_on_shake: true,
             auto_start: false,
