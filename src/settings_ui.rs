@@ -355,6 +355,7 @@ pub struct SettingsUi {
     anim_t: f32,
     update_status: UpdateStatus,
     update_rx: Option<std::sync::mpsc::Receiver<UpdateStatus>>,
+    status_note: Option<String>,
     pixmap: Pixmap,
     mem_dc: HDC,
     mem_bmp: HBITMAP,
@@ -407,7 +408,7 @@ unsafe fn centered_position() -> (i32, i32) {
 }
 
 impl SettingsUi {
-    pub unsafe fn new(hinstance: HINSTANCE) -> Self {
+    pub unsafe fn new(hinstance: HINSTANCE, start_visible: bool) -> Self {
         let class_name = wide("SmoothCursorV3Class");
         let icon_big = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR).ok().map(|h| HICON(h.0));
         let icon_small = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR).ok().map(|h| HICON(h.0));
@@ -437,7 +438,7 @@ impl SettingsUi {
         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 246, LWA_ALPHA);
         let rgn = CreateRoundRectRgn(0, 0, UI_W + 1, UI_H + 1, 20, 20);
         let _ = SetWindowRgn(hwnd, rgn, true);
-        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = ShowWindow(hwnd, if start_visible { SW_SHOW } else { SW_HIDE });
 
         let screen_dc = GetDC(hwnd);
         let mem_dc = CreateCompatibleDC(screen_dc);
@@ -457,7 +458,7 @@ impl SettingsUi {
         let face = wide("Segoe UI");
         Self {
             hwnd,
-            visible: true,
+            visible: start_visible,
             tab: Tab::Look,
             sidebar_open: true,
             sidebar_w: 196.0,
@@ -467,6 +468,7 @@ impl SettingsUi {
             anim_t: 0.0,
             update_status: UpdateStatus::Idle,
             update_rx: None,
+            status_note: None,
             pixmap: Pixmap::new(UI_W as u32, UI_H as u32).unwrap(),
             mem_dc,
             mem_bmp,
@@ -696,16 +698,28 @@ impl SettingsUi {
                                 if self.sys_row_rect(0).contains(x, y) { cfg.hide_native = !cfg.hide_native; action = UiAction::Changed; }
                                 else if self.sys_row_rect(1).contains(x, y) { cfg.game_auto_pause = !cfg.game_auto_pause; action = UiAction::Changed; }
                                 else if self.sys_row_rect(2).contains(x, y) {
-                                    cfg.auto_start = !cfg.auto_start;
-                                    let _ = safety::set_auto_start(cfg.auto_start);
-                                    action = UiAction::Changed;
+                                    let want = !cfg.auto_start;
+                                    if safety::set_auto_start(want) {
+                                        cfg.auto_start = want;
+                                        self.status_note = Some(if want {
+                                            "Auto-start ON: launches quietly in System Tray on Windows login".into()
+                                        } else {
+                                            "Auto-start OFF: removed from Windows Startup".into()
+                                        });
+                                        action = UiAction::Changed;
+                                    } else {
+                                        cfg.auto_start = safety::is_auto_start_enabled();
+                                        self.status_note = Some("Could not update Windows Startup registry key!".into());
+                                    }
                                 } else if self.sys_btn_rect(0).contains(x, y) { return (UiAction::Quit, true); }
                                 else if self.sys_btn_rect(2).contains(x, y) { safety::open_config_folder(&persistence::app_dir()); }
                                 else if self.sys_btn_rect(3).contains(x, y) {
                                     *cfg = AppSettings::default();
                                     let _ = safety::set_auto_start(false);
+                                    self.status_note = Some("Defaults restored (auto-start turned OFF)".into());
                                     action = UiAction::Changed;
                                 } else if self.sys_btn_rect(1).contains(x, y) {
+                                    self.status_note = None;
                                     match self.update_status.clone() {
                                         UpdateStatus::Available { url, .. } if !url.is_empty() => {
                                             if updater::download_and_install(&url).is_ok() { return (UiAction::Quit, true); }
@@ -1057,7 +1071,7 @@ impl SettingsUi {
                 let rows = [
                     ("Hide Default Windows Cursor", "Watchdog-protected: always restores even on hard-kill"),
                     ("Game & Fullscreen Auto-Pause", "Automatically pauses in fullscreen games & excluded apps"),
-                    ("Start with Windows", "Launch Smooth Cursor automatically when you sign in"),
+                    ("Start with Windows", "Launch quietly in System Tray when you sign in (HKCU Run)"),
                 ];
                 for (i, (title, desc)) in rows.iter().enumerate() {
                     let r = self.sys_row_rect(i);
@@ -1078,12 +1092,15 @@ impl SettingsUi {
 
                 let st_line = match auto_pause_reason {
                     Some(reason) => format!("Status: Auto-Paused ({})", reason),
-                    None => match &self.update_status {
-                        UpdateStatus::Idle => format!("{} custom cursors  ·  {} themes  ·  {} excluded apps", customs.len(), themes.len(), cfg.excluded_apps.len()),
-                        UpdateStatus::Checking => "Checking GitHub Releases...".to_string(),
-                        UpdateStatus::UpToDate => format!("v{} is the latest version on GitHub.", APP_VERSION),
-                        UpdateStatus::Available { tag, .. } => format!("New update: {} — click Install Update!", tag),
-                        UpdateStatus::Error(e) => e.clone(),
+                    None => match &self.status_note {
+                        Some(note) => note.clone(),
+                        None => match &self.update_status {
+                            UpdateStatus::Idle => format!("{} custom cursors  ·  {} themes  ·  {} excluded apps", customs.len(), themes.len(), cfg.excluded_apps.len()),
+                            UpdateStatus::Checking => "Checking GitHub Releases...".to_string(),
+                            UpdateStatus::UpToDate => format!("v{} is the latest version on GitHub.", APP_VERSION),
+                            UpdateStatus::Available { tag, .. } => format!("New update: {} — click Install Update!", tag),
+                            UpdateStatus::Error(e) => e.clone(),
+                        },
                     },
                 };
                 txt(self.f_sec, c_pri, "Live Status & Shortcuts", RectF::new(cx_base + 20.0, 456.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);

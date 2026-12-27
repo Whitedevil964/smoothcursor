@@ -19,14 +19,25 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 pub struct TrayIcon {
+    hinstance: HINSTANCE,
     hwnd: HWND,
     added: bool,
 }
 
 impl TrayIcon {
     pub unsafe fn new(hinstance: HINSTANCE, hwnd: HWND) -> Self {
-        let icon = LoadImageW(
+        let mut tray = Self {
             hinstance,
+            hwnd,
+            added: false,
+        };
+        tray.ensure_added();
+        tray
+    }
+
+    pub unsafe fn ensure_added(&mut self) -> bool {
+        let icon = LoadImageW(
+            self.hinstance,
             PCWSTR(1 as *const u16),
             IMAGE_ICON,
             16,
@@ -39,7 +50,7 @@ impl TrayIcon {
 
         let mut nid = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: hwnd,
+            hWnd: self.hwnd,
             uID: 1,
             uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage: WM_TRAYICON,
@@ -51,8 +62,12 @@ impl TrayIcon {
         let len = tip.len().min(nid.szTip.len());
         nid.szTip[..len].copy_from_slice(&tip[..len]);
 
-        let added = Shell_NotifyIconW(NIM_ADD, &nid).as_bool();
-        Self { hwnd, added }
+        self.added = Shell_NotifyIconW(NIM_ADD, &nid).as_bool();
+        self.added
+    }
+
+    pub fn is_added(&self) -> bool {
+        self.added
     }
 
     pub unsafe fn show_menu(&self, is_enabled: bool) -> Option<u32> {

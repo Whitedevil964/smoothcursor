@@ -10,6 +10,7 @@ mod smart_snap;
 mod tray;
 mod updater;
 
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -30,8 +31,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateCursor, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorInfo, GetCursorPos,
-    LoadCursorW, PeekMessageW, RegisterClassW, SetSystemCursor, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow, CURSORINFO, HWND_TOPMOST,
+    LoadCursorW, PeekMessageW, RegisterClassW, RegisterWindowMessageW, SetSystemCursor,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow,
+    CURSORINFO, HWND_TOPMOST,
     IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_SIZEWE, IDC_WAIT, MSG, OCR_APPSTARTING, OCR_HAND,
     OCR_IBEAM, OCR_NORMAL, OCR_SIZENESW, OCR_SIZENS, OCR_SIZENWSE, OCR_SIZEWE, OCR_WAIT,
     PM_REMOVE, SPIF_SENDCHANGE, SPI_SETCURSORS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
@@ -55,6 +57,8 @@ const HK_PANEL: i32 = 5;
 const HK_FIND: i32 = 6;
 
 static TRAY_EVENTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static TASKBAR_CREATED_MSG: AtomicU32 = AtomicU32::new(0);
+static TRAY_RECREATE: AtomicBool = AtomicBool::new(false);
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -119,6 +123,11 @@ unsafe extern "system" fn wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let tb_msg = TASKBAR_CREATED_MSG.load(Ordering::Relaxed);
+    if tb_msg != 0 && msg == tb_msg {
+        TRAY_RECREATE.store(true, Ordering::Relaxed);
+        return LRESULT(0);
+    }
     if msg == WM_TRAYICON {
         let ev = (lparam.0 & 0xFFFF) as u32;
         if ev == WM_LBUTTONUP || ev == WM_LBUTTONDBLCLK || ev == WM_RBUTTONUP {
@@ -209,12 +218,24 @@ fn main() {
     if args.iter().any(|a| a == "--show-native") {
         cfg.hide_native = false;
     }
+    let start_minimized = args.iter().any(|a| a == "--minimized" || a == "--autostart");
     let own_pid = std::process::id();
 
     unsafe {
+        let synced_auto = safety::sync_auto_start_on_boot(cfg.auto_start);
+        if synced_auto != cfg.auto_start {
+            cfg.auto_start = synced_auto;
+            persistence::save_settings(&cfg);
+        }
+
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = SetConsoleCtrlHandler(Some(console_ctrl_handler), true);
         let _cursor_guard = CursorGuard;
+
+        TASKBAR_CREATED_MSG.store(
+            RegisterWindowMessageW(PCWSTR(wide("TaskbarCreated").as_ptr())),
+            Ordering::Relaxed,
+        );
 
         let hinstance: HINSTANCE = GetModuleHandleW(None).unwrap().into();
         let class_name = wide("SmoothCursorOverlayClass");
@@ -252,9 +273,10 @@ fn main() {
 
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
-        let mut ui = SettingsUi::new(hinstance);
-        let tray = TrayIcon::new(hinstance, hwnd);
+        let mut ui = SettingsUi::new(hinstance, !start_minimized);
+        let mut tray = TrayIcon::new(hinstance, hwnd);
         let mut snap = SmartSnap::new(hinstance);
+        let mut last_tray_retry = Instant::now();
 
         let mods: HOT_KEY_MODIFIERS = MOD_CONTROL | MOD_ALT;
         let _ = RegisterHotKey(hwnd, HK_PAUSE, mods, VK_P.0 as u32);
@@ -308,7 +330,9 @@ fn main() {
         let mut running = true;
         let mut msg = MSG::default();
 
-        ui.draw(&cfg, &themes, &customs, auto_pause_reason.as_deref(), 0.016);
+        if ui.visible {
+            ui.draw(&cfg, &themes, &customs, auto_pause_reason.as_deref(), 0.016);
+        }
 
         let mut prev_l = false;
         let mut prev_r = false;
@@ -353,6 +377,14 @@ fn main() {
                 }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
+            }
+
+            // Re-add System Tray icon if Explorer restarted or finished starting after login
+            if TRAY_RECREATE.swap(false, Ordering::Relaxed)
+                || (!tray.is_added() && last_tray_retry.elapsed() >= Duration::from_secs(2))
+            {
+                let _ = tray.ensure_added();
+                last_tray_retry = Instant::now();
             }
 
             // System Tray events
