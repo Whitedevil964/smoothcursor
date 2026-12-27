@@ -434,6 +434,10 @@ fn main() {
                     if cfg.custom_cursor_idx >= customs.len() { cfg.custom_cursor_idx = 0; }
                     ui_dirty = true;
                 }
+                UiAction::Find => {
+                    phys.trigger_find();
+                    idle_since = Instant::now();
+                }
                 UiAction::Hide => ui.set_visible(false),
                 UiAction::Quit => running = false,
                 UiAction::None => {}

@@ -1,7 +1,8 @@
 use std::sync::Mutex;
 
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path, PathBuilder,
+    Pixmap, Point as SkPoint, SpreadMode, Stroke, Transform,
 };
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -9,17 +10,17 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateRoundRectRgn,
     DeleteDC, DeleteObject, DrawTextW, EndPaint, GetDC, GetMonitorInfoW, MonitorFromPoint,
     ReleaseDC, SelectObject, SetBkMode, SetTextColor, SetWindowRgn, BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, FW_BOLD,
-    FW_MEDIUM, FW_NORMAL, FW_SEMIBOLD, HBITMAP, HDC, HFONT, HGDIOBJ, MONITORINFO,
+    BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
+    FW_BOLD, FW_MEDIUM, FW_NORMAL, FW_SEMIBOLD, HBITMAP, HDC, HFONT, HGDIOBJ, MONITORINFO,
     MONITOR_DEFAULTTONEAREST, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetCursorPos, LoadCursorW, LoadImageW, RegisterClassW,
-    SendMessageW, SetLayeredWindowAttributes, ShowWindow, HICON, HTCAPTION, ICON_BIG, ICON_SMALL,
-    IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LWA_ALPHA, SW_HIDE, SW_MINIMIZE, SW_SHOW, WM_CLOSE,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT, WM_SETICON, WNDCLASSW,
-    WS_EX_LAYERED, WS_POPUP,
+    SendMessageW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, HICON, HTCAPTION, ICON_BIG,
+    ICON_SMALL, IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LWA_ALPHA, SWP_NOSIZE, SWP_NOZORDER,
+    SW_HIDE, SW_MINIMIZE, SW_SHOW, WM_CLOSE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_NCLBUTTONDOWN, WM_PAINT, WM_SETICON, WNDCLASSW, WS_EX_LAYERED, WS_POPUP,
 };
 
 use crate::config::{AppSettings, CursorShape, ParticleStyle, Rgba, SnapMode, Theme, TrailStyle};
@@ -29,55 +30,76 @@ use crate::updater::{self, UpdateStatus, APP_VERSION};
 
 pub const UI_W: i32 = 960;
 pub const UI_H: i32 = 640;
+const STAGE_H: f32 = 392.0;
 
 #[derive(Clone, Copy)]
-struct UiPalette {
-    bg_window: Rgba,
-    bg_sidebar: Rgba,
-    bg_card: Rgba,
-    bg_card_hover: Rgba,
-    bg_stage: Rgba,
-    border: Rgba,
-    track_off: Rgba,
-    text_primary: Rgba,
-    text_muted: Rgba,
-    subtle_fill: Rgba,
+struct StudioPalette {
+    stage_bg: Rgba,
+    deck_bg: Rgba,
+    deck_ink: Rgba,
+    deck_muted: Rgba,
+    deck_subtle: Rgba,
+    deck_border: Rgba,
+    deck_track: Rgba,
+    pill_bg: Rgba,
+    pill_text: Rgba,
+    switch_on: Rgba,
+    switch_off: Rgba,
+    switch_knob: Rgba,
+    keycap_outer: Rgba,
+    keycap_face: Rgba,
+    keycap_bevel: Rgba,
+    keycap_border: Rgba,
+    keycap_text: Rgba,
 }
 
-const PALETTE_LIGHT: UiPalette = UiPalette {
-    bg_window: Rgba::new(246, 247, 244, 255),
-    bg_sidebar: Rgba::new(236, 239, 233, 255),
-    bg_card: Rgba::new(255, 255, 255, 255),
-    bg_card_hover: Rgba::new(242, 245, 240, 255),
-    bg_stage: Rgba::new(229, 234, 226, 255),
-    border: Rgba::new(30, 36, 33, 24),
-    track_off: Rgba::new(209, 215, 206, 255),
-    text_primary: Rgba::new(30, 36, 33, 255),
-    text_muted: Rgba::new(100, 112, 104, 255),
-    subtle_fill: Rgba::new(30, 36, 33, 14),
+const PALETTE_STUDIO_LIGHT: StudioPalette = StudioPalette {
+    stage_bg: Rgba::new(12, 13, 16, 255),       // #0C0D10
+    deck_bg: Rgba::new(244, 245, 242, 255),     // #F4F5F2
+    deck_ink: Rgba::new(17, 18, 22, 255),       // #111216
+    deck_muted: Rgba::new(17, 18, 22, 128),
+    deck_subtle: Rgba::new(17, 18, 22, 16),
+    deck_border: Rgba::new(17, 18, 22, 34),
+    deck_track: Rgba::new(17, 18, 22, 38),
+    pill_bg: Rgba::new(17, 18, 22, 255),
+    pill_text: Rgba::new(255, 255, 255, 255),
+    switch_on: Rgba::new(17, 18, 22, 255),
+    switch_off: Rgba::new(17, 18, 22, 42),
+    switch_knob: Rgba::new(255, 255, 255, 255),
+    keycap_outer: Rgba::new(20, 22, 27, 255),   // #14161B
+    keycap_face: Rgba::new(28, 31, 38, 255),    // #1C1F26
+    keycap_bevel: Rgba::new(4, 5, 7, 255),      // #040507
+    keycap_border: Rgba::new(255, 255, 255, 24),
+    keycap_text: Rgba::new(244, 245, 242, 255),
 };
 
-const PALETTE_DARK: UiPalette = UiPalette {
-    bg_window: Rgba::new(17, 20, 25, 255),
-    bg_sidebar: Rgba::new(22, 26, 34, 255),
-    bg_card: Rgba::new(29, 34, 44, 255),
-    bg_card_hover: Rgba::new(39, 45, 58, 255),
-    bg_stage: Rgba::new(24, 28, 37, 255),
-    border: Rgba::new(255, 255, 255, 24),
-    track_off: Rgba::new(56, 63, 76, 255),
-    text_primary: Rgba::new(242, 245, 248, 255),
-    text_muted: Rgba::new(154, 163, 176, 255),
-    subtle_fill: Rgba::new(255, 255, 255, 14),
+const PALETTE_STUDIO_DARK: StudioPalette = StudioPalette {
+    stage_bg: Rgba::new(9, 10, 13, 255),        // #090A0D
+    deck_bg: Rgba::new(20, 22, 27, 255),        // #14161B
+    deck_ink: Rgba::new(244, 245, 242, 255),    // #F4F5F2
+    deck_muted: Rgba::new(244, 245, 242, 128),
+    deck_subtle: Rgba::new(255, 255, 255, 16),
+    deck_border: Rgba::new(255, 255, 255, 30),
+    deck_track: Rgba::new(255, 255, 255, 38),
+    pill_bg: Rgba::new(244, 245, 242, 255),
+    pill_text: Rgba::new(17, 18, 22, 255),
+    switch_on: Rgba::new(244, 245, 242, 255),
+    switch_off: Rgba::new(255, 255, 255, 42),
+    switch_knob: Rgba::new(17, 18, 22, 255),
+    keycap_outer: Rgba::new(22, 24, 30, 255),
+    keycap_face: Rgba::new(31, 34, 42, 255),
+    keycap_bevel: Rgba::new(4, 5, 7, 255),
+    keycap_border: Rgba::new(255, 255, 255, 28),
+    keycap_text: Rgba::new(244, 245, 242, 255),
 };
 
-const DANGER: Rgba = Rgba::new(217, 78, 90, 255);
-const SAGE: Rgba = Rgba::new(30, 158, 107, 255);
+const MINT: Rgba = Rgba::new(61, 255, 168, 255);  // #3DFFA8
+const GOLD: Rgba = Rgba::new(245, 196, 81, 255);  // #F5C451
+const CORAL: Rgba = Rgba::new(255, 107, 107, 255); // #FF6B6B
+const STAGE_WHITE: Rgba = Rgba::new(244, 245, 242, 255);
+const STAGE_MUTED: Rgba = Rgba::new(244, 245, 242, 118);
 
-const UI_ACCENTS: [Rgba; 3] = [
-    Rgba::new(30, 158, 107, 255),  // Emerald Green
-    Rgba::new(201, 138, 26, 255),  // Warm Gold
-    Rgba::new(217, 78, 90, 255),   // Coral Red
-];
+const UI_ACCENTS: [Rgba; 3] = [MINT, GOLD, CORAL];
 
 #[inline]
 fn ui_accent(idx: usize) -> Rgba {
@@ -138,6 +160,7 @@ pub enum UiAction {
     None,
     Changed,
     ReloadAssets,
+    Find,
     Hide,
     Quit,
 }
@@ -150,17 +173,45 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn round_rect(r: RectF, rad: f32) -> Option<Path> {
-    let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
+    let rad = rad.min(r.w / 2.0).min(r.h / 2.0).max(0.0);
     let mut pb = PathBuilder::new();
     pb.move_to(r.x + rad, r.y);
     pb.line_to(r.x + r.w - rad, r.y);
-    pb.cubic_to(r.x + r.w - rad * 0.45, r.y, r.x + r.w, r.y + rad * 0.45, r.x + r.w, r.y + rad);
+    pb.cubic_to(
+        r.x + r.w - rad * 0.45,
+        r.y,
+        r.x + r.w,
+        r.y + rad * 0.45,
+        r.x + r.w,
+        r.y + rad,
+    );
     pb.line_to(r.x + r.w, r.y + r.h - rad);
-    pb.cubic_to(r.x + r.w, r.y + r.h - rad * 0.45, r.x + r.w - rad * 0.45, r.y + r.h, r.x + r.w - rad, r.y + r.h);
+    pb.cubic_to(
+        r.x + r.w,
+        r.y + r.h - rad * 0.45,
+        r.x + r.w - rad * 0.45,
+        r.y + r.h,
+        r.x + r.w - rad,
+        r.y + r.h,
+    );
     pb.line_to(r.x + rad, r.y + r.h);
-    pb.cubic_to(r.x + rad * 0.45, r.y + r.h, r.x, r.y + r.h - rad * 0.45, r.x, r.y + r.h - rad);
+    pb.cubic_to(
+        r.x + rad * 0.45,
+        r.y + r.h,
+        r.x,
+        r.y + r.h - rad * 0.45,
+        r.x,
+        r.y + r.h - rad,
+    );
     pb.line_to(r.x, r.y + rad);
-    pb.cubic_to(r.x, r.y + rad * 0.45, r.x + rad * 0.45, r.y, r.x + rad, r.y);
+    pb.cubic_to(
+        r.x,
+        r.y + rad * 0.45,
+        r.x + rad * 0.45,
+        r.y,
+        r.x + rad,
+        r.y,
+    );
     pb.close();
     pb.finish()
 }
@@ -179,7 +230,16 @@ fn stroke_rr(pm: &mut Pixmap, r: RectF, rad: f32, c: Rgba, w: f32) {
         let mut paint = Paint::default();
         paint.set_color(Color::from_rgba8(c.r, c.g, c.b, c.a));
         paint.anti_alias = true;
-        pm.stroke_path(&p, &paint, &Stroke { width: w, ..Stroke::default() }, Transform::identity(), None);
+        pm.stroke_path(
+            &p,
+            &paint,
+            &Stroke {
+                width: w,
+                ..Stroke::default()
+            },
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -197,161 +257,557 @@ fn stroke_circle(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, c: Rgba, w: f32) {
         let mut paint = Paint::default();
         paint.set_color(Color::from_rgba8(c.r, c.g, c.b, c.a));
         paint.anti_alias = true;
-        pm.stroke_path(&p, &paint, &Stroke { width: w, ..Stroke::default() }, Transform::identity(), None);
+        pm.stroke_path(
+            &p,
+            &paint,
+            &Stroke {
+                width: w,
+                ..Stroke::default()
+            },
+            Transform::identity(),
+            None,
+        );
     }
 }
 
-fn draw_nav_icon(pm: &mut Pixmap, tab: Tab, cx: f32, cy: f32, col: Rgba) {
-    let mut paint = Paint::default();
-    paint.set_color(Color::from_rgba8(col.r, col.g, col.b, col.a));
-    paint.anti_alias = true;
-    let st = Stroke { width: 1.7, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
-
-    match tab {
-        Tab::Look => {
-            let mut pb = PathBuilder::new();
-            pb.move_to(cx - 5.0, cy - 7.0); pb.line_to(cx - 5.0, cy + 6.0);
-            pb.line_to(cx - 1.5, cy + 2.8); pb.line_to(cx + 1.5, cy + 7.2);
-            pb.line_to(cx + 3.5, cy + 6.0); pb.line_to(cx + 0.5, cy + 1.8);
-            pb.line_to(cx + 5.5, cy + 1.5); pb.close();
-            if let Some(p) = pb.finish() { pm.stroke_path(&p, &paint, &st, Transform::identity(), None); }
-        }
-        Tab::Feel => {
-            let mut pb = PathBuilder::new();
-            pb.move_to(cx - 7.0, cy + 2.0);
-            pb.cubic_to(cx - 3.5, cy - 6.0, cx + 1.0, cy + 8.0, cx + 7.0, cy - 2.0);
-            if let Some(p) = pb.finish() { pm.stroke_path(&p, &paint, &st, Transform::identity(), None); }
-        }
-        Tab::Tune => {
-            let mut pb = PathBuilder::new();
-            pb.move_to(cx - 6.5, cy - 4.0); pb.line_to(cx + 6.5, cy - 4.0);
-            pb.move_to(cx - 6.5, cy); pb.line_to(cx + 6.5, cy);
-            pb.move_to(cx - 6.5, cy + 4.0); pb.line_to(cx + 6.5, cy + 4.0);
-            if let Some(p) = pb.finish() { pm.stroke_path(&p, &paint, &st, Transform::identity(), None); }
-            fill_circle(pm, cx - 2.5, cy - 4.0, 2.1, col);
-            fill_circle(pm, cx + 2.5, cy, 2.1, col);
-            fill_circle(pm, cx - 1.0, cy + 4.0, 2.1, col);
-        }
-        Tab::System => {
-            stroke_circle(pm, cx, cy, 5.5, col, 1.7);
-            fill_circle(pm, cx, cy, 1.8, col);
-        }
+fn draw_line(pm: &mut Pixmap, x0: f32, y0: f32, x1: f32, y1: f32, c: Rgba, w: f32) {
+    let mut pb = PathBuilder::new();
+    pb.move_to(x0, y0);
+    pb.line_to(x1, y1);
+    if let Some(p) = pb.finish() {
+        let mut paint = Paint::default();
+        paint.set_color(Color::from_rgba8(c.r, c.g, c.b, c.a));
+        paint.anti_alias = true;
+        pm.stroke_path(
+            &p,
+            &paint,
+            &Stroke {
+                width: w,
+                line_cap: LineCap::Round,
+                ..Stroke::default()
+            },
+            Transform::identity(),
+            None,
+        );
     }
 }
 
-fn draw_shape_glyph(
+fn cubic_pt(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
+    let mt = 1.0 - t;
+    let mt2 = mt * mt;
+    let t2 = t * t;
+    (
+        mt2 * mt * p0.0 + 3.0 * mt2 * t * p1.0 + 3.0 * mt * t2 * p2.0 + t2 * t * p3.0,
+        mt2 * mt * p0.1 + 3.0 * mt2 * t * p1.1 + 3.0 * mt * t2 * p2.1 + t2 * t * p3.1,
+    )
+}
+
+fn cubic_tan(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
+    let mt = 1.0 - t;
+    (
+        3.0 * mt * mt * (p1.0 - p0.0)
+            + 6.0 * mt * t * (p2.0 - p1.0)
+            + 3.0 * t * t * (p3.0 - p2.0),
+        3.0 * mt * mt * (p1.1 - p0.1)
+            + 6.0 * mt * t * (p2.1 - p1.1)
+            + 3.0 * t * t * (p3.1 - p2.1),
+    )
+}
+
+/// Draws a large hero cursor silhouette anchored precisely at its tip `(tx, ty)`.
+fn draw_hero_cursor(
     pm: &mut Pixmap,
     shape: CursorShape,
-    cx: f32,
-    cy: f32,
+    tx: f32,
+    ty: f32,
     scale: f32,
-    fill_c: Rgba,
-    stroke_c: Rgba,
-    accent_c: Rgba,
     angle_deg: f32,
+    col: Rgba,
 ) {
     let xf = Transform::identity()
-        .pre_translate(cx, cy)
+        .pre_translate(tx, ty)
         .pre_rotate(angle_deg)
-        .pre_scale(scale, scale)
-        .pre_translate(-8.0, -11.0);
+        .pre_scale(scale, scale);
 
     let mut fill = Paint::default();
-    fill.set_color(Color::from_rgba8(fill_c.r, fill_c.g, fill_c.b, fill_c.a));
+    fill.set_color(Color::from_rgba8(col.r, col.g, col.b, col.a));
     fill.anti_alias = true;
-    let mut strk = Paint::default();
-    strk.set_color(Color::from_rgba8(stroke_c.r, stroke_c.g, stroke_c.b, stroke_c.a));
-    strk.anti_alias = true;
-    let mut acc = Paint::default();
-    acc.set_color(Color::from_rgba8(accent_c.r, accent_c.g, accent_c.b, accent_c.a));
-    acc.anti_alias = true;
-    let st = Stroke { width: 1.8, line_join: LineJoin::Round, line_cap: LineCap::Round, ..Stroke::default() };
 
     match shape {
         CursorShape::Ring => {
-            let cxf = Transform::identity().pre_translate(cx, cy).pre_scale(scale, scale);
-            if let Some(p) = PathBuilder::from_circle(0.0, 0.0, 10.5) {
-                let mut rf = Paint::default(); rf.set_color(Color::from_rgba8(255, 255, 255, 16)); rf.anti_alias = true;
-                pm.fill_path(&p, &rf, FillRule::Winding, cxf, None);
-                pm.stroke_path(&p, &strk, &st, cxf, None);
+            if let Some(p) = PathBuilder::from_circle(0.0, 0.0, 34.0) {
+                pm.stroke_path(
+                    &p,
+                    &fill,
+                    &Stroke {
+                        width: 7.0,
+                        ..Stroke::default()
+                    },
+                    xf,
+                    None,
+                );
             }
-            if let Some(d) = PathBuilder::from_circle(0.0, 0.0, 2.8) { pm.fill_path(&d, &acc, FillRule::Winding, cxf, None); }
+            if let Some(d) = PathBuilder::from_circle(0.0, 0.0, 8.0) {
+                pm.fill_path(&d, &fill, FillRule::Winding, xf, None);
+            }
         }
         CursorShape::Cross => {
-            let cxf = Transform::identity().pre_translate(cx, cy).pre_rotate(angle_deg).pre_scale(scale, scale);
             let mut pb = PathBuilder::new();
-            pb.move_to(0.0, -11.0); pb.line_to(0.0, -4.5); pb.move_to(0.0, 4.5); pb.line_to(0.0, 11.0);
-            pb.move_to(-11.0, 0.0); pb.line_to(-4.5, 0.0); pb.move_to(4.5, 0.0); pb.line_to(11.0, 0.0);
-            if let Some(p) = pb.finish() { pm.stroke_path(&p, &strk, &Stroke { width: 2.2, line_cap: LineCap::Round, ..Stroke::default() }, cxf, None); }
-            if let Some(d) = PathBuilder::from_circle(0.0, 0.0, 2.3) { pm.fill_path(&d, &acc, FillRule::Winding, cxf, None); }
+            pb.move_to(0.0, -38.0);
+            pb.line_to(0.0, -14.0);
+            pb.move_to(0.0, 14.0);
+            pb.line_to(0.0, 38.0);
+            pb.move_to(-38.0, 0.0);
+            pb.line_to(-14.0, 0.0);
+            pb.move_to(14.0, 0.0);
+            pb.line_to(38.0, 0.0);
+            if let Some(p) = pb.finish() {
+                pm.stroke_path(
+                    &p,
+                    &fill,
+                    &Stroke {
+                        width: 6.0,
+                        line_cap: LineCap::Round,
+                        ..Stroke::default()
+                    },
+                    xf,
+                    None,
+                );
+            }
+            if let Some(d) = PathBuilder::from_circle(0.0, 0.0, 5.5) {
+                pm.fill_path(&d, &fill, FillRule::Winding, xf, None);
+            }
         }
         _ => {
             let mut pb = PathBuilder::new();
             match shape {
                 CursorShape::Classic | CursorShape::Hollow | CursorShape::Custom => {
-                    pb.move_to(0.0, 0.0); pb.line_to(0.0, 22.0); pb.line_to(5.8, 16.8);
-                    pb.line_to(10.0, 25.5); pb.line_to(13.6, 23.8); pb.line_to(9.4, 15.2);
-                    pb.line_to(17.2, 14.6); pb.close();
+                    pb.move_to(0.0, 0.0);
+                    pb.line_to(0.0, 88.0);
+                    pb.line_to(22.5, 67.5);
+                    pb.line_to(38.5, 96.0);
+                    pb.line_to(51.0, 89.5);
+                    pb.line_to(35.0, 61.0);
+                    pb.line_to(64.0, 58.0);
+                    pb.close();
                 }
                 CursorShape::Soft => {
-                    pb.move_to(0.0, 2.0); pb.cubic_to(0.0, -0.4, 2.6, -1.4, 4.5, 0.2);
-                    pb.line_to(17.0, 11.4); pb.cubic_to(18.6, 12.9, 18.0, 15.6, 15.8, 15.9);
-                    pb.line_to(9.6, 16.6); pb.line_to(12.5, 22.6);
-                    pb.cubic_to(13.2, 24.0, 12.6, 25.6, 11.0, 26.2);
-                    pb.cubic_to(9.5, 26.8, 7.8, 26.2, 7.0, 24.8);
-                    pb.line_to(4.2, 19.0); pb.line_to(0.4, 22.2);
-                    pb.cubic_to(-1.1, 23.5, -3.2, 22.5, -3.2, 20.5); pb.close();
+                    pb.move_to(0.0, 6.0);
+                    pb.cubic_to(0.0, -1.0, 8.0, -4.0, 14.0, 1.0);
+                    pb.line_to(62.0, 42.0);
+                    pb.cubic_to(68.0, 47.0, 65.0, 57.0, 57.0, 58.0);
+                    pb.line_to(35.0, 61.0);
+                    pb.line_to(48.0, 85.0);
+                    pb.cubic_to(51.0, 90.0, 49.0, 96.0, 43.0, 98.0);
+                    pb.cubic_to(37.0, 100.0, 31.0, 98.0, 28.0, 92.0);
+                    pb.line_to(16.0, 69.0);
+                    pb.line_to(3.0, 81.0);
+                    pb.cubic_to(-2.0, 86.0, -8.0, 82.0, -8.0, 75.0);
+                    pb.close();
                 }
                 CursorShape::Jet => {
-                    pb.move_to(0.0, 0.0); pb.line_to(20.5, 11.0); pb.line_to(10.8, 13.2); pb.line_to(8.0, 23.5); pb.close();
+                    pb.move_to(0.0, 0.0);
+                    pb.line_to(74.0, 40.0);
+                    pb.line_to(38.0, 49.0);
+                    pb.line_to(29.0, 86.0);
+                    pb.close();
                 }
                 CursorShape::Drop => {
-                    pb.move_to(0.0, 1.0); pb.cubic_to(8.5, 0.5, 18.0, 4.2, 19.8, 11.2);
-                    pb.cubic_to(21.4, 17.5, 16.4, 22.5, 10.2, 21.0);
-                    pb.cubic_to(3.2, 19.3, -0.4, 9.2, 0.0, 1.0); pb.close();
+                    pb.move_to(0.0, 2.0);
+                    pb.cubic_to(30.0, 2.0, 64.0, 16.0, 70.0, 42.0);
+                    pb.cubic_to(76.0, 65.0, 58.0, 84.0, 36.0, 78.0);
+                    pb.cubic_to(12.0, 71.0, -1.0, 33.0, 0.0, 2.0);
+                    pb.close();
                 }
                 CursorShape::Pixel => {
-                    pb.move_to(0.0, 0.0); pb.line_to(4.0, 0.0); pb.line_to(4.0, 4.0); pb.line_to(8.0, 4.0);
-                    pb.line_to(8.0, 8.0); pb.line_to(12.0, 8.0); pb.line_to(12.0, 12.0); pb.line_to(16.0, 12.0);
-                    pb.line_to(16.0, 16.0); pb.line_to(10.0, 16.0); pb.line_to(10.0, 20.0); pb.line_to(12.0, 20.0);
-                    pb.line_to(12.0, 24.0); pb.line_to(8.0, 24.0); pb.line_to(8.0, 20.0); pb.line_to(6.0, 20.0);
-                    pb.line_to(6.0, 16.0); pb.line_to(4.0, 16.0); pb.line_to(4.0, 18.0); pb.line_to(0.0, 18.0); pb.close();
+                    let pts = [
+                        (0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (20.0, 10.0),
+                        (20.0, 20.0), (30.0, 20.0), (30.0, 30.0), (40.0, 30.0),
+                        (40.0, 40.0), (50.0, 40.0), (50.0, 50.0), (60.0, 50.0),
+                        (60.0, 60.0), (36.0, 60.0), (36.0, 70.0), (46.0, 70.0),
+                        (46.0, 88.0), (36.0, 88.0), (36.0, 96.0), (26.0, 96.0),
+                        (26.0, 78.0), (18.0, 78.0), (18.0, 68.0), (10.0, 68.0),
+                        (10.0, 78.0), (0.0, 78.0),
+                    ];
+                    pb.move_to(pts[0].0, pts[0].1);
+                    for &(px, py) in &pts[1..] {
+                        pb.line_to(px, py);
+                    }
+                    pb.close();
                 }
                 _ => {}
             }
             if let Some(p) = pb.finish() {
                 if shape == CursorShape::Hollow {
-                    let mut hf = Paint::default(); hf.set_color(Color::from_rgba8(20, 24, 34, 48)); hf.anti_alias = true;
-                    pm.fill_path(&p, &hf, FillRule::Winding, xf, None);
-                    pm.stroke_path(&p, &acc, &st, xf, None);
+                    pm.stroke_path(
+                        &p,
+                        &fill,
+                        &Stroke {
+                            width: 5.5,
+                            line_join: LineJoin::Round,
+                            ..Stroke::default()
+                        },
+                        xf,
+                        None,
+                    );
                 } else {
                     pm.fill_path(&p, &fill, FillRule::Winding, xf, None);
-                    pm.stroke_path(&p, &strk, &st, xf, None);
                 }
             }
         }
     }
 }
 
-const MIN_BTN: RectF = RectF::new(812.0, 18.0, 34.0, 32.0);
-const HIDE_BTN: RectF = RectF::new(854.0, 18.0, 50.0, 32.0);
-const CLOSE_BTN: RectF = RectF::new(912.0, 18.0, 34.0, 32.0);
-const BURGER_BTN: RectF = RectF::new(14.0, 18.0, 36.0, 34.0);
-const MODE_BTN: RectF = RectF::new(646.0, 18.0, 56.0, 32.0);
+/// Draws a clean 44×44 shelf icon centered at `(cx, cy)` (matching Stitch's shared baseline shelf).
+fn draw_shelf_icon(pm: &mut Pixmap, shape: CursorShape, cx: f32, cy: f32, col: Rgba) {
+    let xf = Transform::identity().pre_translate(cx - 22.0, cy - 22.0);
+    let mut paint = Paint::default();
+    paint.set_color(Color::from_rgba8(col.r, col.g, col.b, col.a));
+    paint.anti_alias = true;
 
+    match shape {
+        CursorShape::Classic => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(10.0, 5.0);
+            pb.line_to(10.0, 35.0);
+            pb.line_to(18.2, 27.5);
+            pb.line_to(23.8, 38.5);
+            pb.line_to(28.5, 36.2);
+            pb.line_to(22.9, 25.2);
+            pb.line_to(33.5, 24.2);
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &paint, FillRule::Winding, xf, None);
+            }
+        }
+        CursorShape::Soft => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(11.5, 7.5);
+            pb.cubic_to(11.5, 5.4, 13.9, 4.2, 15.6, 5.5);
+            pb.line_to(33.6, 19.6);
+            pb.cubic_to(35.5, 21.1, 34.6, 24.1, 32.2, 24.4);
+            pb.line_to(24.2, 25.4);
+            pb.line_to(28.6, 33.9);
+            pb.cubic_to(29.4, 35.4, 28.8, 37.2, 27.3, 38.0);
+            pb.line_to(25.4, 39.0);
+            pb.cubic_to(23.9, 39.8, 22.1, 39.2, 21.3, 37.7);
+            pb.line_to(16.9, 29.2);
+            pb.line_to(12.5, 33.3);
+            pb.cubic_to(11.2, 34.5, 9.1, 33.6, 9.1, 31.8);
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &paint, FillRule::Winding, xf, None);
+            }
+        }
+        CursorShape::Jet => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(22.0, 4.0);
+            pb.line_to(38.0, 35.0);
+            pb.line_to(27.0, 29.5);
+            pb.line_to(22.0, 36.0);
+            pb.line_to(17.0, 29.5);
+            pb.line_to(6.0, 35.0);
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &paint, FillRule::Winding, xf, None);
+            }
+        }
+        CursorShape::Hollow => {
+            let mut outer = PathBuilder::new();
+            outer.move_to(8.5, 3.5);
+            outer.line_to(8.5, 37.5);
+            outer.line_to(17.5, 29.5);
+            outer.line_to(23.5, 40.5);
+            outer.line_to(30.5, 37.0);
+            outer.line_to(24.5, 26.0);
+            outer.line_to(36.0, 24.8);
+            outer.close();
+            if let Some(p) = outer.finish() {
+                let mut halo = Paint::default();
+                halo.set_color(Color::from_rgba8(col.r, col.g, col.b, (col.a as f32 * 0.24) as u8));
+                halo.anti_alias = true;
+                pm.stroke_path(
+                    &p,
+                    &halo,
+                    &Stroke {
+                        width: 1.4,
+                        line_join: LineJoin::Round,
+                        ..Stroke::default()
+                    },
+                    xf,
+                    None,
+                );
+            }
+            let mut inner = PathBuilder::new();
+            inner.move_to(11.0, 7.5);
+            inner.line_to(11.0, 33.5);
+            inner.line_to(18.2, 26.8);
+            inner.line_to(23.5, 36.8);
+            inner.line_to(27.5, 34.8);
+            inner.line_to(22.2, 24.8);
+            inner.line_to(31.5, 23.8);
+            inner.close();
+            if let Some(p) = inner.finish() {
+                pm.stroke_path(
+                    &p,
+                    &paint,
+                    &Stroke {
+                        width: 2.3,
+                        line_join: LineJoin::Round,
+                        ..Stroke::default()
+                    },
+                    xf,
+                    None,
+                );
+            }
+        }
+        CursorShape::Drop => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(14.0, 5.0);
+            pb.cubic_to(14.0, 5.0, 33.0, 17.5, 33.0, 27.5);
+            pb.cubic_to(33.0, 34.4, 27.5, 39.5, 21.0, 39.5);
+            pb.cubic_to(14.5, 39.5, 10.0, 34.4, 10.0, 27.5);
+            pb.cubic_to(10.0, 20.5, 14.0, 5.0, 14.0, 5.0);
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &paint, FillRule::Winding, xf, None);
+            }
+        }
+        CursorShape::Ring => {
+            if let Some(p) = PathBuilder::from_circle(22.0, 22.0, 13.5) {
+                pm.stroke_path(
+                    &p,
+                    &paint,
+                    &Stroke {
+                        width: 3.1,
+                        ..Stroke::default()
+                    },
+                    xf,
+                    None,
+                );
+            }
+            if let Some(d) = PathBuilder::from_circle(22.0, 22.0, 3.2) {
+                pm.fill_path(&d, &paint, FillRule::Winding, xf, None);
+            }
+        }
+        CursorShape::Cross => {
+            let mut pb = PathBuilder::new();
+            pb.move_to(22.0, 5.0);
+            pb.line_to(22.0, 14.5);
+            pb.move_to(22.0, 29.5);
+            pb.line_to(22.0, 39.0);
+            pb.move_to(5.0, 22.0);
+            pb.line_to(14.5, 22.0);
+            pb.move_to(29.5, 22.0);
+            pb.line_to(39.0, 22.0);
+            if let Some(p) = pb.finish() {
+                pm.stroke_path(
+                    &p,
+                    &paint,
+                    &Stroke {
+                        width: 2.6,
+                        line_cap: LineCap::Round,
+                        ..Stroke::default()
+                    },
+                    xf,
+                    None,
+                );
+            }
+            if let Some(d) = PathBuilder::from_circle(22.0, 22.0, 2.3) {
+                pm.fill_path(&d, &paint, FillRule::Winding, xf, None);
+            }
+        }
+        CursorShape::Pixel | CursorShape::Custom => {
+            let pts = [
+                (10.0, 6.0), (13.0, 6.0), (13.0, 9.0), (16.0, 9.0), (16.0, 12.0),
+                (19.0, 12.0), (19.0, 15.0), (22.0, 15.0), (22.0, 18.0), (25.0, 18.0),
+                (25.0, 21.0), (28.0, 21.0), (28.0, 24.0), (31.0, 24.0), (31.0, 27.0),
+                (23.0, 27.0), (23.0, 30.0), (26.0, 30.0), (26.0, 36.0), (23.0, 36.0),
+                (23.0, 39.0), (20.0, 39.0), (20.0, 33.0), (17.0, 33.0), (17.0, 30.0),
+                (14.0, 30.0), (14.0, 33.0), (10.0, 33.0),
+            ];
+            let mut pb = PathBuilder::new();
+            pb.move_to(pts[0].0, pts[0].1);
+            for &(px, py) in &pts[1..] {
+                pb.line_to(px, py);
+            }
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &paint, FillRule::Winding, xf, None);
+            }
+        }
+    }
+}
+
+/// Small sun/moon glyph in the top-right floating header.
+fn draw_mode_glyph(pm: &mut Pixmap, cx: f32, cy: f32, dark_deck: bool, col: Rgba) {
+    if dark_deck {
+        // Moon crescent
+        if let Some(p) = PathBuilder::from_circle(cx, cy, 5.2) {
+            let mut paint = Paint::default();
+            paint.set_color(Color::from_rgba8(col.r, col.g, col.b, col.a));
+            paint.anti_alias = true;
+            pm.stroke_path(
+                &p,
+                &paint,
+                &Stroke {
+                    width: 1.4,
+                    ..Stroke::default()
+                },
+                Transform::identity(),
+                None,
+            );
+        }
+        fill_circle(pm, cx + 2.5, cy - 2.0, 3.0, Rgba::new(9, 10, 13, 255));
+    } else {
+        stroke_circle(pm, cx, cy, 3.2, col, 1.4);
+        for i in 0..8 {
+            let a = (i as f32) * std::f32::consts::FRAC_PI_4;
+            let (s, c) = a.sin_cos();
+            draw_line(
+                pm,
+                cx + c * 5.2,
+                cy + s * 5.2,
+                cx + c * 6.8,
+                cy + s * 6.8,
+                col,
+                1.3,
+            );
+        }
+    }
+}
+
+/// Small tray download-arrow icon matching Stitch top-right window controls.
+fn draw_tray_glyph(pm: &mut Pixmap, cx: f32, cy: f32, col: Rgba) {
+    draw_line(pm, cx, cy - 4.0, cx, cy + 1.5, col, 1.35);
+    draw_line(pm, cx - 2.6, cy - 0.8, cx, cy + 1.8, col, 1.35);
+    draw_line(pm, cx + 2.6, cy - 0.8, cx, cy + 1.8, col, 1.35);
+    draw_line(pm, cx - 4.0, cy + 3.8, cx + 4.0, cy + 3.8, col, 1.35);
+}
+
+// Floating Stage header controls
+const MODE_BTN: RectF = RectF::new(726.0, 16.0, 28.0, 28.0);
 fn accent_dot_rect(i: usize) -> RectF {
-    RectF::new(712.0 + i as f32 * 28.0, 22.0, 24.0, 24.0)
+    RectF::new(766.0 + i as f32 * 22.0, 18.0, 20.0, 24.0)
+}
+const MIN_BTN: RectF = RectF::new(840.0, 14.0, 32.0, 32.0);
+const HIDE_BTN: RectF = RectF::new(876.0, 14.0, 32.0, 32.0);
+const CLOSE_BTN: RectF = RectF::new(912.0, 14.0, 32.0, 32.0);
+
+// Bottom-left Pause button on Stage
+const PAUSE_BTN: RectF = RectF::new(98.0, 348.0, 26.0, 26.0);
+
+// Centered segmented tab pill straddling y = 392
+const TAB_PILL_RECT: RectF = RectF::new(330.0, 372.0, 300.0, 40.0);
+fn tab_rect(i: usize) -> RectF {
+    let widths = [68.0, 64.0, 68.0, 84.0];
+    let mut x = TAB_PILL_RECT.x + 4.0;
+    for j in 0..i {
+        x += widths[j] + 2.6;
+    }
+    RectF::new(x, TAB_PILL_RECT.y + 4.0, widths[i], 32.0)
+}
+
+// Stage interactive area (excludes header & footer buttons)
+const STAGE_INTERACT: RectF = RectF::new(16.0, 56.0, 928.0, 284.0);
+
+// System Stage: 6 physical keycaps
+fn keycap_rect(i: usize) -> RectF {
+    let widths = [160.0, 88.0, 88.0, 88.0, 88.0, 88.0];
+    let gap = 16.0;
+    let total: f32 = widths.iter().sum::<f32>() + gap * 5.0; // 680
+    let mut x = (UI_W as f32 - total) / 2.0; // 140
+    for j in 0..i {
+        x += widths[j] + gap;
+    }
+    RectF::new(x, 140.0, widths[i], 82.0)
+}
+
+// Look Deck
+fn shelf_rect(i: usize) -> RectF {
+    let pad = 40.0;
+    let cw = (UI_W as f32 - pad * 2.0) / 8.0; // 110
+    RectF::new(pad + i as f32 * cw, 434.0, cw, 92.0)
+}
+fn theme_swatch_rect(i: usize) -> RectF {
+    RectF::new(40.0 + i as f32 * 20.0, 568.0, 24.0, 24.0)
+}
+const RULER_HIT: RectF = RectF::new(358.0, 560.0, 200.0, 36.0);
+const RULER_TRACK: RectF = RectF::new(362.0, 568.0, 192.0, 22.0);
+fn look_link_rect(i: usize) -> RectF {
+    match i {
+        0 => RectF::new(700.0, 564.0, 86.0, 30.0), // Custom PNG
+        1 => RectF::new(790.0, 564.0, 80.0, 30.0), // Open folder
+        _ => RectF::new(874.0, 564.0, 52.0, 30.0), // Reload
+    }
+}
+
+// Feel Deck: 4 pill rows on left + 6 switches on right
+fn feel_pill_rect(group: usize, idx: usize) -> RectF {
+    let y = 444.0 + group as f32 * 40.0;
+    let x0 = 132.0;
+    let widths: &[f32] = match group {
+        0 => &[74.0, 96.0, 68.0],             // Natural | Gentle lean | Glider
+        1 => &[76.0, 72.0, 60.0, 72.0],       // Contrail | Ribbon | Dots | Ghosts
+        2 => &[72.0, 64.0, 78.0, 66.0],       // Sparks | Stars | Confetti | Rings
+        _ => &[54.0, 64.0, 92.0],             // Off | Halo | Focus lens
+    };
+    let mut x = x0;
+    for j in 0..idx {
+        x += widths[j] + 8.0;
+    }
+    RectF::new(x, y, widths[idx], 28.0)
+}
+fn feel_switch_rect(i: usize) -> RectF {
+    RectF::new(708.0, 434.0 + i as f32 * 30.0, 212.0, 24.0)
+}
+
+// Tune Deck: 6 vertical faders
+fn fader_col_cx(i: usize) -> f32 {
+    let pad = 40.0;
+    let cw = (UI_W as f32 - pad * 2.0) / 6.0;
+    pad + cw * (i as f32 + 0.5)
+}
+fn fader_hit_rect(i: usize) -> RectF {
+    let cx = fader_col_cx(i);
+    RectF::new(cx - 32.0, 468.0, 64.0, 114.0)
+}
+
+// System Deck: 3 switches on left + 4 pill action buttons on right
+fn sys_switch_rect(i: usize) -> RectF {
+    RectF::new(40.0, 456.0 + i as f32 * 38.0, 250.0, 28.0)
+}
+fn sys_btn_rect(i: usize) -> RectF {
+    let widths = [142.0, 112.0, 126.0, 134.0];
+    let gap = 10.0;
+    let total: f32 = widths.iter().sum::<f32>() + gap * 3.0; // 544
+    let mut x = UI_W as f32 - 40.0 - total;
+    for j in 0..i {
+        x += widths[j] + gap;
+    }
+    RectF::new(x, 492.0, widths[i], 38.0)
+}
+
+struct LiveRipple {
+    x: f32,
+    y: f32,
+    age: f32,
 }
 
 pub struct SettingsUi {
     pub hwnd: HWND,
     pub visible: bool,
     tab: Tab,
-    sidebar_open: bool,
-    sidebar_w: f32,
     hover_x: f32,
     hover_y: f32,
-    dragging: Option<usize>, // 0=size, 1=response, 2=trail_len, 3=gravity, 4=momentum, 5=bounce, 6=snap_opacity
+    hovering_stage: bool,
+    live_x: f32,
+    live_y: f32,
+    live_angle: f32,
+    live_trail: Vec<(f32, f32, f32)>,
+    live_ripples: Vec<LiveRipple>,
+    keycap_flash: Option<(usize, f32)>,
+    dragging: Option<usize>, // 0=size ruler, 1..=6=vertical faders
     anim_t: f32,
     update_status: UpdateStatus,
     update_rx: Option<std::sync::mpsc::Receiver<UpdateStatus>>,
@@ -361,27 +817,42 @@ pub struct SettingsUi {
     mem_bmp: HBITMAP,
     old_obj: HGDIOBJ,
     bits_ptr: *mut core::ffi::c_void,
-    f_title: HFONT,
-    f_sec: HFONT,
+    f_brand: HFONT,
+    f_readout: HFONT,
+    f_fader: HFONT,
+    f_key_lg: HFONT,
+    f_key_sm: HFONT,
+    f_tab: HFONT,
+    f_bold_sm: HFONT,
     f_btn: HFONT,
     f_sub: HFONT,
+    f_tiny: HFONT,
 }
 
-unsafe extern "system" fn ui_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn ui_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     match msg {
         WM_CLOSE => {
-            if let Ok(mut f) = CLOSE_FLAG.lock() { *f = true; }
+            if let Ok(mut f) = CLOSE_FLAG.lock() {
+                *f = true;
+            }
             return LRESULT(0);
         }
         WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEMOVE => {
             let x = (lparam.0 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            if msg == WM_LBUTTONDOWN && y <= 66 && x >= 60 && x <= 638 {
+            if msg == WM_LBUTTONDOWN && y <= 54 && x <= 718 {
                 let _ = ReleaseCapture();
                 let _ = SendMessageW(hwnd, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
                 return LRESULT(0);
             }
-            if let Ok(mut q) = EVENTS.lock() { q.push((msg, x, y)); }
+            if let Ok(mut q) = EVENTS.lock() {
+                q.push((msg, x, y));
+            }
             return LRESULT(0);
         }
         WM_PAINT => {
@@ -399,19 +870,29 @@ unsafe fn centered_position() -> (i32, i32) {
     let mut pt = POINT::default();
     let _ = GetCursorPos(&mut pt);
     let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let mut mi = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
     if GetMonitorInfoW(hmon, &mut mi).as_bool() {
         let wa = mi.rcWork;
-        return (wa.left + ((wa.right - wa.left) - UI_W) / 2, wa.top + ((wa.bottom - wa.top) - UI_H) / 2);
+        return (
+            wa.left + ((wa.right - wa.left) - UI_W) / 2,
+            wa.top + ((wa.bottom - wa.top) - UI_H) / 2,
+        );
     }
     (220, 120)
 }
 
 impl SettingsUi {
     pub unsafe fn new(hinstance: HINSTANCE, start_visible: bool) -> Self {
-        let class_name = wide("SmoothCursorV3Class");
-        let icon_big = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR).ok().map(|h| HICON(h.0));
-        let icon_small = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR).ok().map(|h| HICON(h.0));
+        let class_name = wide("SmoothCursorV4StudioClass");
+        let icon_big = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR)
+            .ok()
+            .map(|h| HICON(h.0));
+        let icon_small = LoadImageW(hinstance, PCWSTR(1 as *const u16), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR)
+            .ok()
+            .map(|h| HICON(h.0));
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(ui_wnd_proc),
@@ -429,14 +910,25 @@ impl SettingsUi {
             PCWSTR(class_name.as_ptr()),
             PCWSTR(wide("Smooth Cursor").as_ptr()),
             WS_POPUP,
-            sx, sy, UI_W, UI_H,
-            None, None, hinstance, None,
-        ).expect("Failed to create Smooth Cursor UI");
+            sx,
+            sy,
+            UI_W,
+            UI_H,
+            None,
+            None,
+            hinstance,
+            None,
+        )
+        .expect("Failed to create Smooth Cursor UI");
 
-        if let Some(ico) = icon_big { let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(ico.0 as isize)); }
-        if let Some(ico) = icon_small { let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(ico.0 as isize)); }
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 246, LWA_ALPHA);
-        let rgn = CreateRoundRectRgn(0, 0, UI_W + 1, UI_H + 1, 20, 20);
+        if let Some(ico) = icon_big {
+            let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_BIG as usize), LPARAM(ico.0 as isize));
+        }
+        if let Some(ico) = icon_small {
+            let _ = SendMessageW(hwnd, WM_SETICON, WPARAM(ICON_SMALL as usize), LPARAM(ico.0 as isize));
+        }
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+        let rgn = CreateRoundRectRgn(0, 0, UI_W + 1, UI_H + 1, 28, 28);
         let _ = SetWindowRgn(hwnd, rgn, true);
         let _ = ShowWindow(hwnd, if start_visible { SW_SHOW } else { SW_HIDE });
 
@@ -445,7 +937,11 @@ impl SettingsUi {
         let bmi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: UI_W, biHeight: -UI_H, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0,
+                biWidth: UI_W,
+                biHeight: -UI_H,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
                 ..Default::default()
             },
             ..Default::default()
@@ -456,14 +952,23 @@ impl SettingsUi {
         let _ = ReleaseDC(hwnd, screen_dc);
 
         let face = wide("Segoe UI");
+        let mk = |h: i32, w: i32| {
+            CreateFontW(h, 0, 0, 0, w, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr()))
+        };
+
         Self {
             hwnd,
             visible: start_visible,
             tab: Tab::Look,
-            sidebar_open: true,
-            sidebar_w: 196.0,
             hover_x: -100.0,
             hover_y: -100.0,
+            hovering_stage: false,
+            live_x: 610.0,
+            live_y: 132.0,
+            live_angle: 46.0,
+            live_trail: Vec::new(),
+            live_ripples: Vec::new(),
+            keycap_flash: None,
             dragging: None,
             anim_t: 0.0,
             update_status: UpdateStatus::Idle,
@@ -474,10 +979,16 @@ impl SettingsUi {
             mem_bmp,
             old_obj,
             bits_ptr,
-            f_title: CreateFontW(-19, 0, 0, 0, FW_BOLD.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr())),
-            f_sec: CreateFontW(-14, 0, 0, 0, FW_SEMIBOLD.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr())),
-            f_btn: CreateFontW(-13, 0, 0, 0, FW_MEDIUM.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr())),
-            f_sub: CreateFontW(-12, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, 0, 0, 0, 0, 0, PCWSTR(face.as_ptr())),
+            f_brand: mk(-14, FW_SEMIBOLD.0 as i32),
+            f_readout: mk(-24, FW_SEMIBOLD.0 as i32),
+            f_fader: mk(-18, FW_SEMIBOLD.0 as i32),
+            f_key_lg: mk(-22, FW_SEMIBOLD.0 as i32),
+            f_key_sm: mk(-16, FW_SEMIBOLD.0 as i32),
+            f_tab: mk(-13, FW_SEMIBOLD.0 as i32),
+            f_bold_sm: mk(-12, FW_BOLD.0 as i32),
+            f_btn: mk(-13, FW_MEDIUM.0 as i32),
+            f_sub: mk(-12, FW_MEDIUM.0 as i32),
+            f_tiny: mk(-11, FW_NORMAL.0 as i32),
         }
     }
 
@@ -485,71 +996,17 @@ impl SettingsUi {
         self.visible = show;
         if show {
             let (sx, sy) = centered_position();
-            let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
-                self.hwnd, HWND::default(), sx, sy, 0, 0,
-                windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE | windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER,
+            let _ = SetWindowPos(
+                self.hwnd,
+                HWND::default(),
+                sx,
+                sy,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER,
             );
         }
         let _ = ShowWindow(self.hwnd, if show { SW_SHOW } else { SW_HIDE });
-    }
-
-    fn cx(&self) -> f32 { self.sidebar_w + 24.0 }
-    fn cw(&self) -> f32 { (UI_W as f32) - self.cx() - 24.0 }
-    fn nav_rect(&self, i: usize) -> RectF { RectF::new(10.0, 92.0 + i as f32 * 48.0, (self.sidebar_w - 20.0).max(44.0), 40.0) }
-    fn power_rect(&self) -> RectF { RectF::new(10.0, UI_H as f32 - 60.0, (self.sidebar_w - 20.0).max(44.0), 40.0) }
-
-    fn shape_rect(&self, i: usize) -> RectF {
-        let gap = 10.0;
-        let cw = (self.cw() - gap * 3.0) / 4.0;
-        RectF::new(self.cx() + (i % 4) as f32 * (cw + gap), 112.0 + (i / 4) as f32 * 104.0, cw, 94.0)
-    }
-    fn custom_btn_rect(&self, i: usize) -> RectF {
-        let gap = 10.0;
-        let bw = (self.cw() - gap * 2.0) / 3.0;
-        RectF::new(self.cx() + i as f32 * (bw + gap), 328.0, bw, 38.0)
-    }
-    fn theme_rect(&self, i: usize) -> RectF {
-        let gap = 10.0;
-        let cw = (self.cw() - gap * 3.0) / 4.0;
-        RectF::new(self.cx() + i as f32 * (cw + gap), 406.0, cw, 44.0)
-    }
-    fn size_slider_hit(&self) -> RectF { RectF::new(self.cx() + 20.0, 506.0, self.cw() - 40.0, 28.0) }
-
-    fn preset_rect(&self, i: usize) -> RectF {
-        let gap = 8.0;
-        let cw = (self.cw() - 12.0 - gap * 2.0) / 3.0;
-        RectF::new(self.cx() + 6.0 + i as f32 * (cw + gap), 116.0, cw, 36.0)
-    }
-    fn trail_style_rect(&self, i: usize) -> RectF {
-        let gap = 8.0;
-        let cw = (self.cw() - 12.0 - gap * 3.0) / 4.0;
-        RectF::new(self.cx() + 6.0 + i as f32 * (cw + gap), 192.0, cw, 34.0)
-    }
-    fn particle_style_rect(&self, i: usize) -> RectF {
-        let gap = 8.0;
-        let cw = (self.cw() - 12.0 - gap * 3.0) / 4.0;
-        RectF::new(self.cx() + 6.0 + i as f32 * (cw + gap), 266.0, cw, 34.0)
-    }
-    fn snap_mode_rect(&self, i: usize) -> RectF {
-        let gap = 8.0;
-        let cw = (self.cw() - 12.0 - gap * 2.0) / 3.0;
-        RectF::new(self.cx() + 6.0 + i as f32 * (cw + gap), 340.0, cw, 34.0)
-    }
-    fn feel_grid_rect(&self, i: usize) -> RectF {
-        let gap = 10.0;
-        let cw = (self.cw() - gap) / 2.0;
-        RectF::new(self.cx() + (i % 2) as f32 * (cw + gap), 398.0 + (i / 2) as f32 * 66.0, cw, 56.0)
-    }
-    fn tune_slider_rect(&self, i: usize) -> RectF {
-        RectF::new(self.cx() + 20.0, 146.0 + i as f32 * 76.0, self.cw() - 40.0, 26.0)
-    }
-    fn sys_row_rect(&self, i: usize) -> RectF {
-        RectF::new(self.cx(), 114.0 + i as f32 * 78.0, self.cw(), 68.0)
-    }
-    fn sys_btn_rect(&self, i: usize) -> RectF {
-        let gap = 10.0;
-        let bw = (self.cw() - gap * 3.0) / 4.0;
-        RectF::new(self.cx() + i as f32 * (bw + gap), 372.0, bw, 44.0)
     }
 
     fn apply_slider(cfg: &mut AppSettings, idx: usize, frac: f32) {
@@ -566,6 +1023,18 @@ impl SettingsUi {
         }
     }
 
+    fn fader_frac(cfg: &AppSettings, idx: usize) -> f32 {
+        match idx {
+            0 => (cfg.response_speed - 0.3) / 1.7,
+            1 => (cfg.trail_length - 0.15) / 0.85,
+            2 => cfg.glider_gravity / 2.0,
+            3 => (cfg.glider_momentum - 0.2) / 1.8,
+            4 => (cfg.click_bounce - 0.2) / 1.8,
+            _ => (cfg.snap_opacity - 0.15) / 0.85,
+        }
+        .clamp(0.0, 1.0)
+    }
+
     pub unsafe fn process_events(
         &mut self,
         cfg: &mut AppSettings,
@@ -573,7 +1042,10 @@ impl SettingsUi {
         customs: &[CustomCursor],
     ) -> (UiAction, bool) {
         if let Ok(mut f) = CLOSE_FLAG.lock() {
-            if *f { *f = false; return (UiAction::Quit, true); }
+            if *f {
+                *f = false;
+                return (UiAction::Quit, true);
+            }
         }
         let batch: Vec<(u32, i32, i32)> = match EVENTS.lock() {
             Ok(mut q) => q.drain(..).collect(),
@@ -585,6 +1057,7 @@ impl SettingsUi {
         if let Some(rx) = &self.update_rx {
             if let Ok(st) = rx.try_recv() {
                 self.update_status = st;
+                self.status_note = None;
                 self.update_rx = None;
                 dirty = true;
             }
@@ -597,144 +1070,272 @@ impl SettingsUi {
                 WM_MOUSEMOVE => {
                     self.hover_x = x;
                     self.hover_y = y;
+                    let on_stage = self.tab != Tab::System
+                        && STAGE_INTERACT.contains(x, y)
+                        && !TAB_PILL_RECT.contains(x, y);
+                    if on_stage && !self.hovering_stage {
+                        self.live_x = x;
+                        self.live_y = y;
+                        self.live_trail.clear();
+                    }
+                    self.hovering_stage = on_stage;
                     dirty = true;
+
                     if let Some(idx) = self.dragging {
-                        let sl = if idx == 0 { self.size_slider_hit() } else { self.tune_slider_rect(idx - 1) };
-                        Self::apply_slider(cfg, idx, (x - sl.x) / sl.w);
+                        if idx == 0 {
+                            Self::apply_slider(cfg, 0, (x - RULER_TRACK.x) / RULER_TRACK.w);
+                        } else {
+                            let fr = fader_hit_rect(idx - 1);
+                            let frac = 1.0 - (y - (fr.y + 6.0)) / (fr.h - 12.0);
+                            Self::apply_slider(cfg, idx, frac);
+                        }
                         action = UiAction::Changed;
                     }
                 }
-                WM_LBUTTONUP => self.dragging = None,
+                WM_LBUTTONUP => {
+                    self.dragging = None;
+                }
                 WM_LBUTTONDOWN => {
                     dirty = true;
-                    if BURGER_BTN.contains(x, y) { self.sidebar_open = !self.sidebar_open; }
-                    else if MODE_BTN.contains(x, y) { cfg.ui_dark = !cfg.ui_dark; action = UiAction::Changed; }
-                    else if accent_dot_rect(0).contains(x, y) { cfg.ui_accent = 0; action = UiAction::Changed; }
-                    else if accent_dot_rect(1).contains(x, y) { cfg.ui_accent = 1; action = UiAction::Changed; }
-                    else if accent_dot_rect(2).contains(x, y) { cfg.ui_accent = 2; action = UiAction::Changed; }
-                    else if MIN_BTN.contains(x, y) { let _ = ShowWindow(self.hwnd, SW_MINIMIZE); }
-                    else if HIDE_BTN.contains(x, y) { return (UiAction::Hide, true); }
-                    else if CLOSE_BTN.contains(x, y) { return (UiAction::Quit, true); }
-                    else if self.power_rect().contains(x, y) { cfg.enabled = !cfg.enabled; action = UiAction::Changed; }
-                    else {
-                        for (i, t) in Tab::ALL.iter().enumerate() {
-                            if self.nav_rect(i).contains(x, y) { self.tab = *t; }
+
+                    // Header floating controls
+                    if MODE_BTN.contains(x, y) {
+                        cfg.ui_dark = !cfg.ui_dark;
+                        action = UiAction::Changed;
+                        continue;
+                    }
+                    let mut hit_accent = false;
+                    for i in 0..3 {
+                        if accent_dot_rect(i).contains(x, y) {
+                            cfg.ui_accent = i;
+                            action = UiAction::Changed;
+                            hit_accent = true;
                         }
-                        match self.tab {
-                            Tab::Look => {
-                                for (i, s) in CursorShape::ALL.iter().enumerate() {
-                                    if self.shape_rect(i).contains(x, y) { cfg.shape = *s; action = UiAction::Changed; }
-                                }
-                                if self.custom_btn_rect(0).contains(x, y) && !customs.is_empty() {
-                                    if cfg.shape == CursorShape::Custom {
-                                        cfg.custom_cursor_idx = (cfg.custom_cursor_idx + 1) % customs.len();
-                                    } else {
-                                        cfg.shape = CursorShape::Custom;
-                                    }
-                                    action = UiAction::Changed;
-                                } else if self.custom_btn_rect(1).contains(x, y) {
-                                    safety::open_config_folder(&persistence::cursors_dir());
-                                } else if self.custom_btn_rect(2).contains(x, y) {
-                                    return (UiAction::ReloadAssets, true);
-                                }
-                                for i in 0..4 {
-                                    if self.theme_rect(i).contains(x, y) && !themes.is_empty() {
-                                        if i == 3 && themes.len() > 4 && cfg.theme_idx >= 3 {
-                                            cfg.theme_idx = (cfg.theme_idx + 1) % themes.len();
-                                        } else {
-                                            cfg.theme_idx = i.min(themes.len() - 1);
-                                        }
-                                        action = UiAction::Changed;
-                                    }
-                                }
-                                let sl = self.size_slider_hit();
-                                if sl.contains(x, y) {
-                                    self.dragging = Some(0);
-                                    Self::apply_slider(cfg, 0, (x - sl.x) / sl.w);
-                                    action = UiAction::Changed;
-                                }
-                            }
-                            Tab::Feel => {
-                                if self.preset_rect(0).contains(x, y) { cfg.glider_rotate = false; cfg.lean = false; action = UiAction::Changed; }
-                                else if self.preset_rect(1).contains(x, y) { cfg.glider_rotate = false; cfg.lean = true; action = UiAction::Changed; }
-                                else if self.preset_rect(2).contains(x, y) { cfg.glider_rotate = true; cfg.lean = false; action = UiAction::Changed; }
+                    }
+                    if hit_accent {
+                        continue;
+                    }
+                    if MIN_BTN.contains(x, y) {
+                        let _ = ShowWindow(self.hwnd, SW_MINIMIZE);
+                        continue;
+                    }
+                    if HIDE_BTN.contains(x, y) {
+                        return (UiAction::Hide, true);
+                    }
+                    if CLOSE_BTN.contains(x, y) {
+                        return (UiAction::Quit, true);
+                    }
 
-                                for (i, ts) in TrailStyle::ALL.iter().enumerate() {
-                                    if self.trail_style_rect(i).contains(x, y) { cfg.trail_style = *ts; action = UiAction::Changed; }
-                                }
-                                for (i, ps) in ParticleStyle::ALL.iter().enumerate() {
-                                    if self.particle_style_rect(i).contains(x, y) { cfg.particle_style = *ps; action = UiAction::Changed; }
-                                }
-                                if self.snap_mode_rect(0).contains(x, y) { cfg.smart_snap = false; action = UiAction::Changed; }
-                                else if self.snap_mode_rect(1).contains(x, y) { cfg.smart_snap = true; cfg.snap_mode = SnapMode::Halo; action = UiAction::Changed; }
-                                else if self.snap_mode_rect(2).contains(x, y) { cfg.smart_snap = true; cfg.snap_mode = SnapMode::FocusLens; action = UiAction::Changed; }
+                    // Bottom-left Pause button on Stage
+                    if PAUSE_BTN.contains(x, y) {
+                        cfg.enabled = !cfg.enabled;
+                        action = UiAction::Changed;
+                        continue;
+                    }
 
-                                for i in 0..6 {
-                                    if self.feel_grid_rect(i).contains(x, y) {
-                                        match i {
-                                            0 => cfg.motion_blur = !cfg.motion_blur,
-                                            1 => cfg.ripples = !cfg.ripples,
-                                            2 => cfg.sparks = !cfg.sparks,
-                                            3 => cfg.idle_breath = !cfg.idle_breath,
-                                            4 => cfg.smart_snap = !cfg.smart_snap,
-                                            5 => cfg.find_on_shake = !cfg.find_on_shake,
-                                            _ => {}
-                                        }
-                                        action = UiAction::Changed;
-                                    }
-                                }
-                            }
-                            Tab::Tune => {
-                                for i in 0..6 {
-                                    let sl = self.tune_slider_rect(i);
-                                    if sl.contains(x, y) {
-                                        self.dragging = Some(i + 1);
-                                        Self::apply_slider(cfg, i + 1, (x - sl.x) / sl.w);
-                                        action = UiAction::Changed;
-                                    }
-                                }
-                            }
-                            Tab::System => {
-                                if self.sys_row_rect(0).contains(x, y) { cfg.hide_native = !cfg.hide_native; action = UiAction::Changed; }
-                                else if self.sys_row_rect(1).contains(x, y) { cfg.game_auto_pause = !cfg.game_auto_pause; action = UiAction::Changed; }
-                                else if self.sys_row_rect(2).contains(x, y) {
-                                    let want = !cfg.auto_start;
-                                    if safety::set_auto_start(want) {
-                                        cfg.auto_start = want;
-                                        self.status_note = Some(if want {
-                                            "Auto-start ON: launches quietly in System Tray on Windows login".into()
-                                        } else {
-                                            "Auto-start OFF: removed from Windows Startup".into()
-                                        });
-                                        action = UiAction::Changed;
-                                    } else {
-                                        cfg.auto_start = safety::is_auto_start_enabled();
-                                        self.status_note = Some("Could not update Windows Startup registry key!".into());
-                                    }
-                                } else if self.sys_btn_rect(0).contains(x, y) { return (UiAction::Quit, true); }
-                                else if self.sys_btn_rect(2).contains(x, y) { safety::open_config_folder(&persistence::app_dir()); }
-                                else if self.sys_btn_rect(3).contains(x, y) {
-                                    *cfg = AppSettings::default();
-                                    let _ = safety::set_auto_start(false);
-                                    self.status_note = Some("Defaults restored (auto-start turned OFF)".into());
+                    // Centered segmented tab switch straddling the seam
+                    let mut hit_tab = false;
+                    for (i, t) in Tab::ALL.iter().enumerate() {
+                        if tab_rect(i).contains(x, y) {
+                            self.tab = *t;
+                            self.hovering_stage = false;
+                            self.dragging = None;
+                            hit_tab = true;
+                        }
+                    }
+                    if hit_tab {
+                        continue;
+                    }
+
+                    // Interactive click ripple on Stage
+                    if self.tab != Tab::System && STAGE_INTERACT.contains(x, y) {
+                        self.live_ripples.push(LiveRipple { x, y, age: 0.0 });
+                        continue;
+                    }
+
+                    match self.tab {
+                        Tab::Look => {
+                            for (i, s) in CursorShape::ALL.iter().enumerate() {
+                                if shelf_rect(i).contains(x, y) {
+                                    cfg.shape = *s;
                                     action = UiAction::Changed;
-                                } else if self.sys_btn_rect(1).contains(x, y) {
-                                    self.status_note = None;
-                                    match self.update_status.clone() {
-                                        UpdateStatus::Available { url, .. } if !url.is_empty() => {
-                                            if updater::download_and_install(&url).is_ok() { return (UiAction::Quit, true); }
-                                            self.update_status = UpdateStatus::Error("Download failed".into());
+                                }
+                            }
+                            let max_sw = themes.len().min(5);
+                            for i in 0..max_sw {
+                                if theme_swatch_rect(i).contains(x, y) {
+                                    if i == 4 && themes.len() > 5 && cfg.theme_idx >= 4 {
+                                        cfg.theme_idx = (cfg.theme_idx + 1) % themes.len();
+                                    } else {
+                                        cfg.theme_idx = i;
+                                    }
+                                    action = UiAction::Changed;
+                                }
+                            }
+                            if RULER_HIT.contains(x, y) {
+                                self.dragging = Some(0);
+                                Self::apply_slider(cfg, 0, (x - RULER_TRACK.x) / RULER_TRACK.w);
+                                action = UiAction::Changed;
+                            }
+                            if look_link_rect(0).contains(x, y) && !customs.is_empty() {
+                                if cfg.shape == CursorShape::Custom {
+                                    cfg.custom_cursor_idx = (cfg.custom_cursor_idx + 1) % customs.len();
+                                } else {
+                                    cfg.shape = CursorShape::Custom;
+                                }
+                                action = UiAction::Changed;
+                            } else if look_link_rect(1).contains(x, y) {
+                                safety::open_config_folder(&persistence::cursors_dir());
+                            } else if look_link_rect(2).contains(x, y) {
+                                return (UiAction::ReloadAssets, true);
+                            }
+                        }
+                        Tab::Feel => {
+                            // Row 0: Movement
+                            for i in 0..3 {
+                                if feel_pill_rect(0, i).contains(x, y) {
+                                    cfg.glider_rotate = i == 2;
+                                    cfg.lean = i == 1;
+                                    action = UiAction::Changed;
+                                }
+                            }
+                            // Row 1: Trail
+                            for (i, ts) in TrailStyle::ALL.iter().enumerate() {
+                                if feel_pill_rect(1, i).contains(x, y) {
+                                    cfg.trail_style = *ts;
+                                    action = UiAction::Changed;
+                                }
+                            }
+                            // Row 2: Particles
+                            for (i, ps) in ParticleStyle::ALL.iter().enumerate() {
+                                if feel_pill_rect(2, i).contains(x, y) {
+                                    cfg.particle_style = *ps;
+                                    action = UiAction::Changed;
+                                }
+                            }
+                            // Row 3: Snap (Off | Halo | Focus lens)
+                            for i in 0..3 {
+                                if feel_pill_rect(3, i).contains(x, y) {
+                                    match i {
+                                        0 => cfg.smart_snap = false,
+                                        1 => {
+                                            cfg.smart_snap = true;
+                                            cfg.snap_mode = SnapMode::Halo;
                                         }
-                                        UpdateStatus::Checking => {}
                                         _ => {
-                                            self.update_status = UpdateStatus::Checking;
-                                            let (tx, rx) = std::sync::mpsc::channel();
-                                            self.update_rx = Some(rx);
-                                            std::thread::spawn(move || { let _ = tx.send(updater::check_latest_release()); });
+                                            cfg.smart_snap = true;
+                                            cfg.snap_mode = SnapMode::FocusLens;
                                         }
                                     }
-                                    dirty = true;
+                                    action = UiAction::Changed;
                                 }
+                            }
+                            // Right 6 switches
+                            for i in 0..6 {
+                                if feel_switch_rect(i).contains(x, y) {
+                                    match i {
+                                        0 => cfg.motion_blur = !cfg.motion_blur,
+                                        1 => cfg.ripples = !cfg.ripples,
+                                        2 => cfg.sparks = !cfg.sparks,
+                                        3 => cfg.idle_breath = !cfg.idle_breath,
+                                        4 => cfg.smart_snap = !cfg.smart_snap,
+                                        _ => cfg.find_on_shake = !cfg.find_on_shake,
+                                    }
+                                    action = UiAction::Changed;
+                                }
+                            }
+                        }
+                        Tab::Tune => {
+                            for i in 0..6 {
+                                let fr = fader_hit_rect(i);
+                                if fr.contains(x, y) {
+                                    self.dragging = Some(i + 1);
+                                    let frac = 1.0 - (y - (fr.y + 6.0)) / (fr.h - 12.0);
+                                    Self::apply_slider(cfg, i + 1, frac);
+                                    action = UiAction::Changed;
+                                }
+                            }
+                        }
+                        Tab::System => {
+                            // Physical shortcut keycaps on Stage
+                            for i in 0..6 {
+                                if keycap_rect(i).contains(x, y) {
+                                    self.keycap_flash = Some((i, 0.22));
+                                    match i {
+                                        0 => return (UiAction::Hide, true),
+                                        1 => return (UiAction::Find, true),
+                                        2 => {
+                                            cfg.enabled = !cfg.enabled;
+                                            action = UiAction::Changed;
+                                        }
+                                        3 => {
+                                            cfg.shape = cfg.shape.next();
+                                            action = UiAction::Changed;
+                                        }
+                                        4 if !themes.is_empty() => {
+                                            cfg.theme_idx = (cfg.theme_idx + 1) % themes.len();
+                                            action = UiAction::Changed;
+                                        }
+                                        5 => return (UiAction::Quit, true),
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            // 3 switches on left
+                            if sys_switch_rect(0).contains(x, y) {
+                                cfg.hide_native = !cfg.hide_native;
+                                action = UiAction::Changed;
+                            } else if sys_switch_rect(1).contains(x, y) {
+                                cfg.game_auto_pause = !cfg.game_auto_pause;
+                                action = UiAction::Changed;
+                            } else if sys_switch_rect(2).contains(x, y) {
+                                let want = !cfg.auto_start;
+                                if safety::set_auto_start(want) {
+                                    cfg.auto_start = want;
+                                    self.status_note = Some(if want {
+                                        "Auto-start ON · launches quietly in System Tray".into()
+                                    } else {
+                                        "Auto-start OFF · removed from Windows Startup".into()
+                                    });
+                                    action = UiAction::Changed;
+                                } else {
+                                    cfg.auto_start = safety::is_auto_start_enabled();
+                                    self.status_note =
+                                        Some("Could not update Windows Startup registry key".into());
+                                }
+                            }
+                            // 4 pill action buttons on right
+                            if sys_btn_rect(0).contains(x, y) {
+                                self.status_note = None;
+                                match self.update_status.clone() {
+                                    UpdateStatus::Available { url, .. } if !url.is_empty() => {
+                                        if updater::download_and_install(&url).is_ok() {
+                                            return (UiAction::Quit, true);
+                                        }
+                                        self.update_status =
+                                            UpdateStatus::Error("Download failed".into());
+                                    }
+                                    UpdateStatus::Checking => {}
+                                    _ => {
+                                        self.update_status = UpdateStatus::Checking;
+                                        let (tx, rx) = std::sync::mpsc::channel();
+                                        self.update_rx = Some(rx);
+                                        std::thread::spawn(move || {
+                                            let _ = tx.send(updater::check_latest_release());
+                                        });
+                                    }
+                                }
+                                dirty = true;
+                            } else if sys_btn_rect(1).contains(x, y) {
+                                safety::open_config_folder(&persistence::app_dir());
+                            } else if sys_btn_rect(2).contains(x, y) {
+                                *cfg = AppSettings::default();
+                                let _ = safety::set_auto_start(false);
+                                self.status_note =
+                                    Some("Defaults restored (auto-start turned OFF)".into());
+                                action = UiAction::Changed;
+                            } else if sys_btn_rect(3).contains(x, y) {
+                                return (UiAction::Quit, true);
                             }
                         }
                     }
@@ -745,6 +1346,44 @@ impl SettingsUi {
         (action, dirty)
     }
 
+    fn update_stage_animations(&mut self, cfg: &AppSettings, dt: f32) {
+        self.anim_t += dt;
+        if let Some((_, ref mut rem)) = self.keycap_flash {
+            *rem -= dt;
+            if *rem <= 0.0 {
+                self.keycap_flash = None;
+            }
+        }
+        for r in &mut self.live_ripples {
+            r.age += dt;
+        }
+        self.live_ripples.retain(|r| r.age < 0.6);
+
+        if self.hovering_stage && self.tab != Tab::System {
+            let stiffness = if cfg.enabled {
+                (0.14 * cfg.response_speed).clamp(0.06, 0.45)
+            } else {
+                1.0
+            };
+            let dx = self.hover_x - self.live_x;
+            let dy = self.hover_y - self.live_y;
+            self.live_x += dx * stiffness;
+            self.live_y += dy * stiffness;
+            if dx * dx + dy * dy > 1.0 {
+                let target_a = dy.atan2(dx).to_degrees() + 46.0;
+                let mut diff = target_a - self.live_angle;
+                while diff > 180.0 { diff -= 360.0; }
+                while diff < -180.0 { diff += 360.0; }
+                self.live_angle += diff * 0.22;
+            }
+            self.live_trail.push((self.live_x, self.live_y, self.live_angle));
+            let max_len = (12.0 + cfg.trail_length * 26.0) as usize;
+            while self.live_trail.len() > max_len {
+                self.live_trail.remove(0);
+            }
+        }
+    }
+
     pub unsafe fn draw(
         &mut self,
         cfg: &AppSettings,
@@ -753,203 +1392,266 @@ impl SettingsUi {
         auto_pause_reason: Option<&str>,
         dt: f32,
     ) {
-        if !self.visible { return; }
-        self.anim_t += dt;
+        if !self.visible {
+            return;
+        }
+        self.update_stage_animations(cfg, dt.min(0.05));
 
-        let target_w = if self.sidebar_open { 196.0 } else { 64.0 };
-        self.sidebar_w += (target_w - self.sidebar_w) * (1.0 - (-16.0 * dt.min(0.05)).exp());
-        let expanded = self.sidebar_w > 125.0;
-
-        let pal = if cfg.ui_dark { PALETTE_DARK } else { PALETTE_LIGHT };
+        let pal = if cfg.ui_dark {
+            PALETTE_STUDIO_DARK
+        } else {
+            PALETTE_STUDIO_LIGHT
+        };
         let accent = ui_accent(cfg.ui_accent);
         let th = &themes[cfg.theme_idx.min(themes.len().saturating_sub(1))];
-        let cx_base = self.cx();
-        let cw_base = self.cw();
 
-        self.pixmap.fill(Color::from_rgba8(pal.bg_window.r, pal.bg_window.g, pal.bg_window.b, 255));
-        fill_rr(&mut self.pixmap, RectF::new(0.0, 0.0, self.sidebar_w, UI_H as f32), 0.0, pal.bg_sidebar);
-        fill_rr(&mut self.pixmap, RectF::new(self.sidebar_w, 0.0, 1.0, UI_H as f32), 0.0, pal.border);
-        stroke_rr(&mut self.pixmap, RectF::new(0.5, 0.5, UI_W as f32 - 1.0, UI_H as f32 - 1.0), 10.0, pal.border, 1.0);
+        // ZONE 1: Stage (#0C0D10)
+        fill_rr(&mut self.pixmap, RectF::new(0.0, 0.0, UI_W as f32, STAGE_H), 0.0, pal.stage_bg);
+        // ZONE 2: Deck (#F4F5F2 light / #14161B dark)
+        fill_rr(
+            &mut self.pixmap,
+            RectF::new(0.0, STAGE_H, UI_W as f32, UI_H as f32 - STAGE_H),
+            0.0,
+            pal.deck_bg,
+        );
 
-        // Burger Button
-        let bhov = BURGER_BTN.contains(self.hover_x, self.hover_y);
-        fill_rr(&mut self.pixmap, BURGER_BTN, 9.0, if bhov { pal.bg_card } else { pal.subtle_fill });
-        let mut bp = Paint::default(); bp.set_color(Color::from_rgba8(pal.text_primary.r, pal.text_primary.g, pal.text_primary.b, 255)); bp.anti_alias = true;
-        let mut bpb = PathBuilder::new();
-        for row in 0..3 {
-            let ly = BURGER_BTN.y + 11.0 + row as f32 * 6.0;
-            bpb.move_to(BURGER_BTN.x + 10.0, ly); bpb.line_to(BURGER_BTN.x + 26.0, ly);
+        // Stage Hero Visual
+        if self.hovering_stage && self.tab != Tab::System {
+            // Live interactive preview ("Move here to try it")
+            if self.live_trail.len() > 1 && cfg.motion_blur {
+                let mut pb = PathBuilder::new();
+                pb.move_to(self.live_trail[0].0, self.live_trail[0].1);
+                for &(px, py, _) in &self.live_trail[1..] {
+                    pb.line_to(px, py);
+                }
+                if let Some(p) = pb.finish() {
+                    let mut gp = Paint::default();
+                    gp.set_color(Color::from_rgba8(accent.r, accent.g, accent.b, 200));
+                    gp.anti_alias = true;
+                    self.pixmap.stroke_path(
+                        &p,
+                        &gp,
+                        &Stroke {
+                            width: 2.3,
+                            line_cap: LineCap::Round,
+                            line_join: LineJoin::Round,
+                            ..Stroke::default()
+                        },
+                        Transform::identity(),
+                        None,
+                    );
+                }
+            }
+            let n = self.live_trail.len();
+            if n > 2 {
+                let step = (n / 7).max(1);
+                for i in (1..=7).rev() {
+                    let idx = n.saturating_sub(1 + i * step);
+                    let (gx, gy, ga) = self.live_trail[idx];
+                    let alpha = (0.45 - i as f32 * 0.055).max(0.05);
+                    draw_hero_cursor(
+                        &mut self.pixmap,
+                        cfg.shape,
+                        gx,
+                        gy,
+                        (cfg.size_scale / 1.2) * 0.92,
+                        ga,
+                        STAGE_WHITE.with_alpha(alpha),
+                    );
+                }
+            }
+            for r in &self.live_ripples {
+                let t = (r.age / 0.55).clamp(0.0, 1.0);
+                let ease = 1.0 - (1.0 - t).powi(3);
+                stroke_circle(
+                    &mut self.pixmap,
+                    r.x,
+                    r.y,
+                    8.0 + ease * 44.0,
+                    accent.with_alpha((1.0 - t) * 0.85),
+                    1.5,
+                );
+            }
+            draw_hero_cursor(
+                &mut self.pixmap,
+                cfg.shape,
+                self.live_x,
+                self.live_y,
+                (cfg.size_scale / 1.2) * 0.92,
+                self.live_angle,
+                STAGE_WHITE,
+            );
+        } else {
+            match self.tab {
+                Tab::Look => self.draw_stage_look(cfg, accent),
+                Tab::Feel => self.draw_stage_feel(cfg, accent),
+                Tab::Tune => self.draw_stage_tune(cfg, accent),
+                Tab::System => self.draw_stage_system(pal, accent),
+            }
         }
-        if let Some(p) = bpb.finish() { self.pixmap.stroke_path(&p, &bp, &Stroke { width: 1.9, line_cap: LineCap::Round, ..Stroke::default() }, Transform::identity(), None); }
 
-        fill_rr(&mut self.pixmap, RectF::new(self.sidebar_w + 1.0, 68.0, UI_W as f32 - self.sidebar_w - 1.0, 1.0), 0.0, pal.border);
+        // Top-left Split-Wing Logo
+        {
+            let lx = 28.0;
+            let ly = 20.0;
+            let mut lw = PathBuilder::new();
+            lw.move_to(lx + 2.5, ly + 4.5);
+            lw.line_to(lx + 9.5, ly + 10.0);
+            lw.line_to(lx + 4.5, ly + 15.5);
+            lw.close();
+            if let Some(p) = lw.finish() {
+                let mut fp = Paint::default();
+                fp.set_color(Color::from_rgba8(STAGE_WHITE.r, STAGE_WHITE.g, STAGE_WHITE.b, 255));
+                fp.anti_alias = true;
+                self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None);
+            }
+            let mut rw = PathBuilder::new();
+            rw.move_to(lx + 10.5, ly + 3.5);
+            rw.line_to(lx + 17.5, ly + 10.0);
+            rw.line_to(lx + 10.5, ly + 16.5);
+            rw.line_to(lx + 12.5, ly + 10.0);
+            rw.close();
+            if let Some(p) = rw.finish() {
+                let mut fp = Paint::default();
+                fp.set_color(Color::from_rgba8(accent.r, accent.g, accent.b, 255));
+                fp.anti_alias = true;
+                self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None);
+            }
+        }
 
-        // Light / Dark Mode toggle + 3 Accent Swatches
+        // Top-right floating controls
         let mhov = MODE_BTN.contains(self.hover_x, self.hover_y);
-        fill_rr(&mut self.pixmap, MODE_BTN, 9.0, if mhov { pal.bg_card_hover } else { pal.bg_card });
-        stroke_rr(&mut self.pixmap, MODE_BTN, 9.0, pal.border, 1.0);
+        if mhov {
+            fill_rr(&mut self.pixmap, MODE_BTN, 14.0, Rgba::new(255, 255, 255, 22));
+        }
+        draw_mode_glyph(
+            &mut self.pixmap,
+            MODE_BTN.x + 14.0,
+            MODE_BTN.y + 14.0,
+            cfg.ui_dark,
+            if mhov { STAGE_WHITE } else { Rgba::new(244, 245, 242, 180) },
+        );
         for i in 0..3 {
             let dr = accent_dot_rect(i);
             let col = ui_accent(i);
-            if cfg.ui_accent == i { stroke_circle(&mut self.pixmap, dr.x + 12.0, dr.y + 12.0, 10.5, col, 1.8); }
-            fill_circle(&mut self.pixmap, dr.x + 12.0, dr.y + 12.0, 7.0, col);
+            let cx = dr.x + dr.w / 2.0;
+            let cy = dr.y + dr.h / 2.0;
+            if cfg.ui_accent == i {
+                stroke_circle(&mut self.pixmap, cx, cy, 8.0, Rgba::new(255, 255, 255, 85), 1.6);
+            }
+            fill_circle(
+                &mut self.pixmap,
+                cx,
+                cy,
+                5.2,
+                if cfg.ui_accent == i { col } else { col.with_alpha(0.76) },
+            );
         }
-        for (btn, is_close) in [(MIN_BTN, false), (HIDE_BTN, false), (CLOSE_BTN, true)] {
+        for (btn, kind) in [(MIN_BTN, 0), (HIDE_BTN, 1), (CLOSE_BTN, 2)] {
             let hov = btn.contains(self.hover_x, self.hover_y);
-            fill_rr(&mut self.pixmap, btn, 8.0, if hov && is_close { DANGER } else if hov { pal.bg_card_hover } else { pal.subtle_fill });
+            if hov {
+                fill_rr(
+                    &mut self.pixmap,
+                    btn,
+                    7.0,
+                    if kind == 2 {
+                        CORAL.with_alpha(0.88)
+                    } else {
+                        Rgba::new(255, 255, 255, 26)
+                    },
+                );
+            }
+            let ic = if hov { STAGE_WHITE } else { Rgba::new(244, 245, 242, 175) };
+            let cx = btn.x + btn.w / 2.0;
+            let cy = btn.y + btn.h / 2.0;
+            match kind {
+                0 => draw_line(&mut self.pixmap, cx - 4.5, cy, cx + 4.5, cy, ic, 1.4),
+                1 => draw_tray_glyph(&mut self.pixmap, cx, cy, ic),
+                _ => {
+                    draw_line(&mut self.pixmap, cx - 4.0, cy - 4.0, cx + 4.0, cy + 4.0, ic, 1.4);
+                    draw_line(&mut self.pixmap, cx + 4.0, cy - 4.0, cx - 4.0, cy + 4.0, ic, 1.4);
+                }
+            }
         }
 
-        // Logo
-        let lx = self.sidebar_w + 24.0;
-        fill_rr(&mut self.pixmap, RectF::new(lx, 17.0, 34.0, 34.0), 10.0, accent);
-        let mut up = PathBuilder::new(); up.move_to(lx + 10.0, 25.0); up.line_to(lx + 26.0, 34.0); up.line_to(lx + 17.0, 36.0); up.close();
-        if let Some(p) = up.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(255, 255, 255, 255)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
-        let mut lo = PathBuilder::new(); lo.move_to(lx + 10.0, 25.0); lo.line_to(lx + 17.0, 36.0); lo.line_to(lx + 14.0, 44.0); lo.close();
-        if let Some(p) = lo.finish() { let mut fp = Paint::default(); fp.set_color(Color::from_rgba8(255, 255, 255, 190)); fp.anti_alias = true; self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None); }
+        // Bottom-left Stage Status dot + Pause/Play circle
+        let active = cfg.enabled && auto_pause_reason.is_none();
+        fill_circle(
+            &mut self.pixmap,
+            32.0,
+            361.0,
+            4.0,
+            if active { accent } else { accent.with_alpha(0.35) },
+        );
+        let phov = PAUSE_BTN.contains(self.hover_x, self.hover_y);
+        fill_circle(
+            &mut self.pixmap,
+            PAUSE_BTN.x + 13.0,
+            PAUSE_BTN.y + 13.0,
+            13.0,
+            Rgba::new(255, 255, 255, if phov { 48 } else { 26 }),
+        );
+        if cfg.enabled {
+            fill_rr(&mut self.pixmap, RectF::new(PAUSE_BTN.x + 9.2, PAUSE_BTN.y + 8.5, 2.4, 9.0), 1.0, STAGE_WHITE);
+            fill_rr(&mut self.pixmap, RectF::new(PAUSE_BTN.x + 14.4, PAUSE_BTN.y + 8.5, 2.4, 9.0), 1.0, STAGE_WHITE);
+        } else {
+            let mut pb = PathBuilder::new();
+            pb.move_to(PAUSE_BTN.x + 10.5, PAUSE_BTN.y + 8.0);
+            pb.line_to(PAUSE_BTN.x + 18.0, PAUSE_BTN.y + 13.0);
+            pb.line_to(PAUSE_BTN.x + 10.5, PAUSE_BTN.y + 18.0);
+            pb.close();
+            if let Some(p) = pb.finish() {
+                let mut fp = Paint::default();
+                fp.set_color(Color::from_rgba8(STAGE_WHITE.r, STAGE_WHITE.g, STAGE_WHITE.b, 255));
+                fp.anti_alias = true;
+                self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None);
+            }
+        }
 
-        // Sidebar nav
+        // Centered Segmented Mode Switch straddling the seam (y = 392)
+        // Soft layered shadow below pill
+        fill_rr(
+            &mut self.pixmap,
+            RectF::new(TAB_PILL_RECT.x - 1.0, TAB_PILL_RECT.y + 6.0, TAB_PILL_RECT.w + 2.0, TAB_PILL_RECT.h + 2.0),
+            21.0,
+            Rgba::new(0, 0, 0, 42),
+        );
+        fill_rr(&mut self.pixmap, TAB_PILL_RECT, 20.0, pal.deck_bg);
+        stroke_rr(&mut self.pixmap, TAB_PILL_RECT, 20.0, pal.deck_border, 1.0);
         for (i, t) in Tab::ALL.iter().enumerate() {
-            let r = self.nav_rect(i);
-            let active = self.tab == *t;
-            if active {
-                fill_rr(&mut self.pixmap, r, 10.0, accent.with_alpha(0.15));
-                stroke_rr(&mut self.pixmap, r, 10.0, accent.with_alpha(0.55), 1.2);
-                fill_rr(&mut self.pixmap, RectF::new(r.x, r.y + 9.0, 3.5, r.h - 18.0), 2.0, accent);
-            } else if r.contains(self.hover_x, self.hover_y) {
-                fill_rr(&mut self.pixmap, r, 10.0, pal.subtle_fill);
+            let tr = tab_rect(i);
+            if self.tab == *t {
+                fill_rr(&mut self.pixmap, tr, 16.0, pal.pill_bg);
+            } else if tr.contains(self.hover_x, self.hover_y) {
+                fill_rr(&mut self.pixmap, tr, 16.0, pal.deck_subtle);
             }
-            draw_nav_icon(&mut self.pixmap, *t, r.x + 22.0, r.y + r.h / 2.0, if active { accent } else { pal.text_muted });
         }
 
-        // Sidebar Live Preview
-        if expanded {
-            let pv = RectF::new(12.0, 304.0, (self.sidebar_w - 24.0).max(40.0), 178.0);
-            fill_rr(&mut self.pixmap, pv, 14.0, pal.bg_stage);
-            stroke_rr(&mut self.pixmap, pv, 14.0, pal.border, 1.0);
-            let sway_x = (self.anim_t * 1.1).sin() * 18.0;
-            let sway_y = (self.anim_t * 2.2).sin() * 6.0;
-            let angle = if cfg.glider_rotate { (self.anim_t * 1.1).cos() * 38.0 } else if cfg.lean { (self.anim_t * 1.1).cos() * 12.0 } else { 0.0 };
-            let cx = pv.x + pv.w / 2.0 + sway_x;
-            let cy = pv.y + 84.0 + sway_y;
-            stroke_circle(&mut self.pixmap, cx, cy, 20.0 + ((self.anim_t * 1.6).sin() * 0.5 + 0.5) * 10.0, accent.with_alpha(0.32), 1.3);
-            let pstroke = if cfg.ui_dark { Rgba::new(248, 250, 252, 255) } else { Rgba::new(30, 36, 33, 255) };
-            draw_shape_glyph(&mut self.pixmap, cfg.shape, cx, cy, cfg.size_scale * 1.35, th.fill, pstroke, accent, angle);
-        }
-
-        let pr = self.power_rect();
-        let st_col = if !cfg.enabled || auto_pause_reason.is_some() { pal.text_muted } else { accent };
-        fill_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(if pr.contains(self.hover_x, self.hover_y) { 0.22 } else { 0.14 }));
-        stroke_rr(&mut self.pixmap, pr, 11.0, st_col.with_alpha(0.55), 1.2);
-        fill_circle(&mut self.pixmap, pr.x + 22.0, pr.y + pr.h / 2.0, 5.0, st_col);
-
+        // ZONE 2: Deck controls
         match self.tab {
-            Tab::Look => {
-                let gf = if cfg.ui_dark { Rgba::new(242, 245, 248, 255) } else { Rgba::new(30, 36, 33, 255) };
-                let gs = if cfg.ui_dark { Rgba::new(20, 24, 32, 255) } else { Rgba::new(255, 255, 255, 255) };
-                for (i, s) in CursorShape::ALL.iter().enumerate() {
-                    let r = self.shape_rect(i);
-                    let active = cfg.shape == *s;
-                    fill_rr(&mut self.pixmap, r, 13.0, if active { accent.with_alpha(0.14) } else if r.contains(self.hover_x, self.hover_y) { pal.bg_card_hover } else { pal.bg_card });
-                    stroke_rr(&mut self.pixmap, r, 13.0, if active { accent } else { pal.border }, if active { 1.7 } else { 1.0 });
-                    draw_shape_glyph(&mut self.pixmap, *s, r.x + r.w / 2.0, r.y + 38.0, 1.22, gf, gs, accent, 0.0);
-                }
-                for (i, col) in [accent, SAGE, pal.text_muted].iter().enumerate() {
-                    let b = self.custom_btn_rect(i);
-                    let active = i == 0 && cfg.shape == CursorShape::Custom;
-                    fill_rr(&mut self.pixmap, b, 10.0, if active { col.with_alpha(0.22) } else if b.contains(self.hover_x, self.hover_y) { pal.bg_card_hover } else { pal.bg_card });
-                    stroke_rr(&mut self.pixmap, b, 10.0, if active { *col } else { pal.border }, if active { 1.5 } else { 1.0 });
-                }
-                for i in 0..4 {
-                    let r = self.theme_rect(i);
-                    let t_idx = if i == 3 && cfg.theme_idx >= 3 { cfg.theme_idx } else { i.min(themes.len() - 1) };
-                    let active = cfg.theme_idx == t_idx;
-                    fill_rr(&mut self.pixmap, r, 11.0, if active { accent.with_alpha(0.14) } else if r.contains(self.hover_x, self.hover_y) { pal.bg_card_hover } else { pal.bg_card });
-                    stroke_rr(&mut self.pixmap, r, 11.0, if active { accent } else { pal.border }, if active { 1.6 } else { 1.0 });
-                    fill_circle(&mut self.pixmap, r.x + 18.0, r.y + r.h / 2.0, 6.2, themes[t_idx].accent);
-                }
-                fill_rr(&mut self.pixmap, RectF::new(cx_base, 470.0, cw_base, 82.0), 14.0, pal.bg_card);
-                stroke_rr(&mut self.pixmap, RectF::new(cx_base, 470.0, cw_base, 82.0), 14.0, pal.border, 1.0);
-                let sl = self.size_slider_hit();
-                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w, 6.0), 3.0, pal.track_off);
-                let frac = ((cfg.size_scale - 0.8) / 1.1).clamp(0.0, 1.0);
-                fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 11.0, sl.w * frac, 6.0), 3.0, accent);
-                fill_circle(&mut self.pixmap, sl.x + sl.w * frac, sl.y + 14.0, 9.5, accent);
-                fill_circle(&mut self.pixmap, sl.x + sl.w * frac, sl.y + 14.0, 4.2, Rgba::new(255, 255, 255, 255));
-            }
-            Tab::Feel => {
-                for (bar_y, count, active_idx, rect_fn) in [
-                    (110.0, 3, if cfg.glider_rotate { 2 } else if cfg.lean { 1 } else { 0 }, 0),
-                    (186.0, 4, TrailStyle::ALL.iter().position(|x| *x == cfg.trail_style).unwrap_or(0), 1),
-                    (260.0, 4, ParticleStyle::ALL.iter().position(|x| *x == cfg.particle_style).unwrap_or(0), 2),
-                    (334.0, 3, if !cfg.smart_snap { 0 } else if cfg.snap_mode == SnapMode::FocusLens { 2 } else { 1 }, 3),
-                ] {
-                    fill_rr(&mut self.pixmap, RectF::new(cx_base, bar_y, cw_base, 46.0), 12.0, pal.bg_card);
-                    stroke_rr(&mut self.pixmap, RectF::new(cx_base, bar_y, cw_base, 46.0), 12.0, pal.border, 1.0);
-                    for i in 0..count {
-                        let r = match rect_fn {
-                            0 => self.preset_rect(i),
-                            1 => self.trail_style_rect(i),
-                            2 => self.particle_style_rect(i),
-                            _ => self.snap_mode_rect(i),
-                        };
-                        if i == active_idx { fill_rr(&mut self.pixmap, r, 9.0, accent.with_alpha(0.16)); stroke_rr(&mut self.pixmap, r, 9.0, accent, 1.3); }
-                        else if r.contains(self.hover_x, self.hover_y) { fill_rr(&mut self.pixmap, r, 9.0, pal.bg_card_hover); }
-                    }
-                }
-                let vals = [cfg.motion_blur, cfg.ripples, cfg.sparks, cfg.idle_breath, cfg.smart_snap, cfg.find_on_shake];
-                for (i, on) in vals.iter().enumerate() {
-                    let r = self.feel_grid_rect(i);
-                    fill_rr(&mut self.pixmap, r, 12.0, if r.contains(self.hover_x, self.hover_y) { pal.bg_card_hover } else { pal.bg_card });
-                    stroke_rr(&mut self.pixmap, r, 12.0, if *on { accent.with_alpha(0.45) } else { pal.border }, 1.0);
-                    let pill = RectF::new(r.x + r.w - 54.0, r.y + 16.0, 40.0, 24.0);
-                    fill_rr(&mut self.pixmap, pill, 12.0, if *on { accent } else { pal.track_off });
-                    fill_circle(&mut self.pixmap, if *on { pill.x + 28.0 } else { pill.x + 12.0 }, pill.y + 12.0, 8.2, Rgba::new(255, 255, 255, 255));
-                }
-            }
-            Tab::Tune => {
-                let fracs = [
-                    (cfg.response_speed - 0.3) / 1.7,
-                    (cfg.trail_length - 0.15) / 0.85,
-                    cfg.glider_gravity / 2.0,
-                    (cfg.glider_momentum - 0.2) / 1.8,
-                    (cfg.click_bounce - 0.2) / 1.8,
-                    (cfg.snap_opacity - 0.15) / 0.85,
-                ];
-                for (i, f) in fracs.iter().enumerate() {
-                    let sl = self.tune_slider_rect(i);
-                    fill_rr(&mut self.pixmap, RectF::new(cx_base, sl.y - 34.0, cw_base, 66.0), 13.0, pal.bg_card);
-                    stroke_rr(&mut self.pixmap, RectF::new(cx_base, sl.y - 34.0, cw_base, 66.0), 13.0, pal.border, 1.0);
-                    let fc = f.clamp(0.0, 1.0);
-                    fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 10.0, sl.w, 6.0), 3.0, pal.track_off);
-                    fill_rr(&mut self.pixmap, RectF::new(sl.x, sl.y + 10.0, sl.w * fc, 6.0), 3.0, accent);
-                    fill_circle(&mut self.pixmap, sl.x + sl.w * fc, sl.y + 13.0, 9.5, accent);
-                    fill_circle(&mut self.pixmap, sl.x + sl.w * fc, sl.y + 13.0, 4.2, Rgba::new(255, 255, 255, 255));
-                }
-            }
-            Tab::System => {
-                let vals = [cfg.hide_native, cfg.game_auto_pause, cfg.auto_start];
-                for (i, on) in vals.iter().enumerate() {
-                    let r = self.sys_row_rect(i);
-                    fill_rr(&mut self.pixmap, r, 14.0, if r.contains(self.hover_x, self.hover_y) { pal.bg_card_hover } else { pal.bg_card });
-                    stroke_rr(&mut self.pixmap, r, 14.0, pal.border, 1.0);
-                    let pill = RectF::new(r.x + r.w - 64.0, r.y + 20.0, 46.0, 28.0);
-                    fill_rr(&mut self.pixmap, pill, 14.0, if *on { accent } else { pal.track_off });
-                    fill_circle(&mut self.pixmap, if *on { pill.x + 32.0 } else { pill.x + 14.0 }, pill.y + 14.0, 10.0, Rgba::new(255, 255, 255, 255));
-                }
-                for (i, col) in [DANGER, accent, SAGE, Rgba::new(201, 138, 26, 255)].iter().enumerate() {
-                    let b = self.sys_btn_rect(i);
-                    fill_rr(&mut self.pixmap, b, 12.0, col.with_alpha(if b.contains(self.hover_x, self.hover_y) { 0.22 } else { 0.12 }));
-                    stroke_rr(&mut self.pixmap, b, 12.0, col.with_alpha(0.65), 1.3);
-                }
-                fill_rr(&mut self.pixmap, RectF::new(cx_base, 438.0, cw_base, 130.0), 14.0, pal.bg_card);
-                stroke_rr(&mut self.pixmap, RectF::new(cx_base, 438.0, cw_base, 130.0), 14.0, pal.border, 1.0);
-            }
+            Tab::Look => self.draw_deck_look(cfg, themes, pal, accent),
+            Tab::Feel => self.draw_deck_feel(cfg, pal),
+            Tab::Tune => self.draw_deck_tune(cfg, pal, accent),
+            Tab::System => self.draw_deck_system(cfg, pal),
         }
+
+        // Subtle outer border for rounded window edge
+        stroke_rr(
+            &mut self.pixmap,
+            RectF::new(0.5, 0.5, UI_W as f32 - 1.0, UI_H as f32 - 1.0),
+            14.0,
+            Rgba::new(255, 255, 255, 22),
+            1.0,
+        );
 
         // Atomic offscreen double-buffer blit (0% flicker!)
-        let out_slice = std::slice::from_raw_parts_mut(self.bits_ptr as *mut u8, (UI_W * UI_H * 4) as usize);
+        let out_slice =
+            std::slice::from_raw_parts_mut(self.bits_ptr as *mut u8, (UI_W * UI_H * 4) as usize);
         for (s, d) in self.pixmap.data().chunks_exact(4).zip(out_slice.chunks_exact_mut(4)) {
-            d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = 255;
+            d[0] = s[2];
+            d[1] = s[1];
+            d[2] = s[0];
+            d[3] = 255;
         }
 
         let mdc = self.mem_dc;
@@ -964,149 +1666,230 @@ impl SettingsUi {
             SelectObject(mdc, old);
         };
 
-        let c_pri = rgb_to_bgr(pal.text_primary);
-        let c_mut = rgb_to_bgr(pal.text_muted);
-        let c_acc = rgb_to_bgr(accent);
-        let c_sage = rgb_to_bgr(SAGE);
-        let c_danger = rgb_to_bgr(DANGER);
-        let c_close_txt = if CLOSE_BTN.contains(self.hover_x, self.hover_y) { 0x00FFFFFFu32 } else { c_pri };
+        let c_st_pri = rgb_to_bgr(STAGE_WHITE);
+        let c_st_mut = rgb_to_bgr(STAGE_MUTED);
+        let c_key_txt = rgb_to_bgr(pal.keycap_text);
+        let c_dk_pri = rgb_to_bgr(pal.deck_ink);
+        let c_dk_mut = rgb_to_bgr(pal.deck_muted);
+        let c_pill_txt = rgb_to_bgr(pal.pill_text);
+        let c_btn_dark = rgb_to_bgr(Rgba::new(17, 18, 22, 255));
 
-        txt(self.f_title, c_pri, "Smooth Cursor", RectF::new(lx + 46.0, 14.0, 260.0, 24.0), DT_LEFT | DT_SINGLELINE);
-        let sub_hdr = format!("v{}  ·  {}  ·  Full Customization Studio", APP_VERSION, if cfg.ui_dark { "Dark" } else { "Light" });
-        txt(self.f_sub, c_mut, &sub_hdr, RectF::new(lx + 46.0, 38.0, 360.0, 18.0), DT_LEFT | DT_SINGLELINE);
-        txt(self.f_sub, c_pri, if cfg.ui_dark { "Light" } else { "Dark" }, MODE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(self.f_btn, c_pri, "—", MIN_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(self.f_sub, c_pri, "Hide", HIDE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        txt(self.f_btn, c_close_txt, "×", CLOSE_BTN, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        // Header text
+        txt(self.f_brand, c_st_pri, "Smooth Cursor", RectF::new(56.0, 18.0, 120.0, 24.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        txt(self.f_sub, c_st_mut, APP_VERSION, RectF::new(160.0, 19.0, 60.0, 22.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        if expanded {
-            for (i, t) in Tab::ALL.iter().enumerate() {
-                let r = self.nav_rect(i);
-                txt(self.f_sec, if self.tab == *t { c_pri } else { c_mut }, t.label(), RectF::new(r.x + 44.0, r.y, r.w - 50.0, r.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            }
-            let st_lbl = if !cfg.enabled { "Paused" } else if auto_pause_reason.is_some() { "Auto-Paused" } else { "Running" };
-            txt(self.f_btn, c_pri, st_lbl, RectF::new(pr.x + 34.0, pr.y, pr.w - 40.0, pr.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            txt(self.f_sub, c_mut, "Live Preview", RectF::new(12.0, 316.0, self.sidebar_w - 24.0, 18.0), DT_CENTER | DT_SINGLELINE);
-            txt(self.f_btn, c_pri, cfg.shape.name(), RectF::new(12.0, 434.0, self.sidebar_w - 24.0, 20.0), DT_CENTER | DT_SINGLELINE);
-            txt(self.f_sub, c_mut, &format!("{:.2}x", cfg.size_scale), RectF::new(12.0, 454.0, self.sidebar_w - 24.0, 16.0), DT_CENTER | DT_SINGLELINE);
+        // Stage bottom status & hint
+        let status_lbl = if !cfg.enabled {
+            "Paused"
+        } else if auto_pause_reason.is_some() {
+            "Auto-paused"
+        } else {
+            "Running"
+        };
+        txt(self.f_sub, c_st_pri, status_lbl, RectF::new(43.0, 349.0, 60.0, 24.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if self.tab != Tab::System {
+            txt(self.f_sub, c_st_mut, "Move here to try it", RectF::new(760.0, 349.0, 172.0, 24.0), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         }
 
+        // System Stage Keycap labels
+        if self.tab == Tab::System {
+            let caps = [
+                ("Ctrl+Alt+O", "Panel", true),
+                ("F", "Find", false),
+                ("P", "Pause", false),
+                ("S", "Next shape", false),
+                ("T", "Next theme", false),
+                ("Q", "Quit", false),
+            ];
+            for (i, (key, lbl, small_key)) in caps.iter().enumerate() {
+                let r = keycap_rect(i);
+                let dy = if self.keycap_flash.map(|(k, _)| k) == Some(i) { 2.0 } else { 0.0 };
+                txt(
+                    if *small_key { self.f_key_sm } else { self.f_key_lg },
+                    c_key_txt,
+                    key,
+                    RectF::new(r.x, r.y + dy, r.w, r.h - 4.0),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                txt(
+                    self.f_sub,
+                    c_st_mut,
+                    lbl,
+                    RectF::new(r.x - 8.0, r.y + r.h + 10.0, r.w + 16.0, 20.0),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+            }
+        }
+
+        // Mode switch labels
+        for (i, t) in Tab::ALL.iter().enumerate() {
+            let tr = tab_rect(i);
+            let active = self.tab == *t;
+            txt(
+                self.f_tab,
+                if active { c_pill_txt } else { c_dk_mut },
+                t.label(),
+                tr,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+        }
+
+        // Deck text
         match self.tab {
             Tab::Look => {
-                txt(self.f_sec, c_pri, "Cursor Shape", RectF::new(cx_base, 86.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                let labels = ["Classic", "Rounded", "Stealth Jet", "Hollow", "Fluid Drop", "Zen Ring", "Crosshair", "Pixel"];
-                for (i, lbl) in labels.iter().enumerate() {
-                    let r = self.shape_rect(i);
-                    txt(self.f_sub, if cfg.shape == CursorShape::ALL[i] { c_pri } else { c_mut }, lbl, RectF::new(r.x, r.y + 66.0, r.w, 20.0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                for (i, s) in CursorShape::ALL.iter().enumerate() {
+                    let r = shelf_rect(i);
+                    let active = cfg.shape == *s;
+                    txt(
+                        if active { self.f_bold_sm } else { self.f_tiny },
+                        if active { c_dk_pri } else { c_dk_mut },
+                        s.name(),
+                        RectF::new(r.x - 4.0, r.y + 72.0, r.w + 8.0, 20.0),
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
                 }
-                let c_lbl = if customs.is_empty() { "No Custom PNG".to_string() } else { format!("Custom: {}", customs[cfg.custom_cursor_idx % customs.len()].name) };
-                txt(self.f_sub, if cfg.shape == CursorShape::Custom { c_pri } else { c_mut }, &c_lbl, self.custom_btn_rect(0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                txt(self.f_sub, c_sage, "Open cursors/", self.custom_btn_rect(1), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                txt(self.f_sub, c_pri, "Reload Assets", self.custom_btn_rect(2), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                let max_sw = themes.len().min(5);
+                let name_x = 40.0 + (max_sw as f32) * 20.0 + 18.0;
+                txt(self.f_btn, c_dk_pri, &th.name, RectF::new(name_x, 568.0, 176.0, 24.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-                txt(self.f_sec, c_pri, &format!("Color Theme ({} loaded · themes/*.toml)", themes.len()), RectF::new(cx_base, 380.0, cw_base, 20.0), DT_LEFT | DT_SINGLELINE);
-                for i in 0..4 {
-                    let r = self.theme_rect(i);
-                    let t_idx = if i == 3 && cfg.theme_idx >= 3 { cfg.theme_idx } else { i.min(themes.len() - 1) };
-                    let short = themes[t_idx].name.split_whitespace().next().unwrap_or("Theme");
-                    let lbl = if i == 3 && themes.len() > 4 { format!("{} »", short) } else { short.to_string() };
-                    txt(self.f_btn, if cfg.theme_idx == t_idx { c_pri } else { c_mut }, &lbl, RectF::new(r.x + 32.0, r.y, r.w - 38.0, r.h), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_tiny, c_dk_mut, "0.80x", RectF::new(318.0, 572.0, 40.0, 18.0), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_tiny, c_dk_mut, "1.90x", RectF::new(558.0, 572.0, 40.0, 18.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_readout, c_dk_pri, &format!("{:.2}x", cfg.size_scale), RectF::new(604.0, 561.0, 80.0, 34.0), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+
+                let link_lbl = if cfg.shape == CursorShape::Custom && !customs.is_empty() {
+                    customs[cfg.custom_cursor_idx % customs.len()].name.as_str()
+                } else {
+                    "Custom PNG"
+                };
+                for (i, lbl) in [link_lbl, "Open folder", "Reload"].iter().enumerate() {
+                    let lr = look_link_rect(i);
+                    let active = i == 0 && cfg.shape == CursorShape::Custom;
+                    txt(
+                        self.f_sub,
+                        if active || lr.contains(self.hover_x, self.hover_y) { c_dk_pri } else { c_dk_mut },
+                        lbl,
+                        lr,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
                 }
-                txt(self.f_sec, c_pri, "Pointer Size", RectF::new(cx_base + 20.0, 486.0, 200.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                txt(self.f_sec, c_acc, &format!("{:.2}x", cfg.size_scale), RectF::new(cx_base + cw_base - 96.0, 486.0, 76.0, 20.0), DT_CENTER | DT_SINGLELINE);
             }
             Tab::Feel => {
-                txt(self.f_sec, c_pri, "Movement Style", RectF::new(cx_base, 86.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                for (i, lbl) in ["Natural (No Tilt)", "Gentle Lean", "Glider (Gravity)"].iter().enumerate() {
-                    let active = (i == 0 && !cfg.lean && !cfg.glider_rotate) || (i == 1 && cfg.lean && !cfg.glider_rotate) || (i == 2 && cfg.glider_rotate);
-                    txt(self.f_btn, if active { c_pri } else { c_mut }, lbl, self.preset_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                let row_labels = ["Movement", "Trail", "Particles", "Snap"];
+                for (g, lbl) in row_labels.iter().enumerate() {
+                    let y = 444.0 + g as f32 * 40.0;
+                    txt(self.f_sub, c_dk_mut, lbl, RectF::new(40.0, y, 82.0, 28.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 }
-                txt(self.f_sec, c_pri, "Motion Trail Style", RectF::new(cx_base, 162.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                for (i, ts) in TrailStyle::ALL.iter().enumerate() {
-                    txt(self.f_btn, if cfg.trail_style == *ts { c_pri } else { c_mut }, ts.label(), self.trail_style_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                }
-                txt(self.f_sec, c_pri, "Click Particle Style", RectF::new(cx_base, 236.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                for (i, ps) in ParticleStyle::ALL.iter().enumerate() {
-                    txt(self.f_btn, if cfg.particle_style == *ps { c_pri } else { c_mut }, ps.label(), self.particle_style_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                }
-                txt(self.f_sec, c_pri, "Smart Snap Style", RectF::new(cx_base, 310.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                for (i, lbl) in ["Off", "Snap Halo (0ms Tip)", "Focus Lens (Spotlight)"].iter().enumerate() {
-                    let active = (i == 0 && !cfg.smart_snap)
-                        || (i == 1 && cfg.smart_snap && cfg.snap_mode == SnapMode::Halo)
-                        || (i == 2 && cfg.smart_snap && cfg.snap_mode == SnapMode::FocusLens);
-                    txt(self.f_btn, if active { c_pri } else { c_mut }, lbl, self.snap_mode_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                }
-                let items = [
-                    ("Motion Trail", "Enable trailing line/dots"),
-                    ("Click Ripples", "Expanding pulse rings"),
-                    ("Click Particles", "Sparks, stars or confetti"),
-                    ("Idle Float & Breath", "Live wallpaper sway"),
-                    ("Smart Snap", "Highlight buttons & rows"),
-                    ("Shake to Find", "Radar pulse on shake"),
+                let trail_lbls = [
+                    TrailStyle::Contrail.label(),
+                    TrailStyle::Ribbon.label(),
+                    TrailStyle::Dots.label(),
+                    TrailStyle::Ghosts.label(),
                 ];
-                for (i, (title, desc)) in items.iter().enumerate() {
-                    let r = self.feel_grid_rect(i);
-                    txt(self.f_sec, c_pri, title, RectF::new(r.x + 14.0, r.y + 9.0, r.w - 72.0, 18.0), DT_LEFT | DT_SINGLELINE);
-                    txt(self.f_sub, c_mut, desc, RectF::new(r.x + 14.0, r.y + 29.0, r.w - 72.0, 16.0), DT_LEFT | DT_SINGLELINE);
+                let part_lbls = [
+                    ParticleStyle::Sparks.label(),
+                    ParticleStyle::Stars.label(),
+                    ParticleStyle::Confetti.label(),
+                    ParticleStyle::Rings.label(),
+                ];
+                let groups: [(&[&str], usize); 4] = [
+                    (&["Natural", "Gentle lean", "Glider"], if cfg.glider_rotate { 2 } else if cfg.lean { 1 } else { 0 }),
+                    (&trail_lbls, TrailStyle::ALL.iter().position(|x| *x == cfg.trail_style).unwrap_or(0)),
+                    (&part_lbls, ParticleStyle::ALL.iter().position(|x| *x == cfg.particle_style).unwrap_or(0)),
+                    (&["Off", "Halo", "Focus lens"], if !cfg.smart_snap { 0 } else if cfg.snap_mode == SnapMode::FocusLens { 2 } else { 1 }),
+                ];
+                for (g, (labels, active_idx)) in groups.iter().enumerate() {
+                    for (i, lbl) in labels.iter().enumerate() {
+                        let r = feel_pill_rect(g, i);
+                        txt(
+                            self.f_sub,
+                            if i == *active_idx { c_pill_txt } else { c_dk_mut },
+                            lbl,
+                            r,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                        );
+                    }
+                }
+                let sw_labels = [
+                    ("Motion trail", cfg.motion_blur),
+                    ("Click ripples", cfg.ripples),
+                    ("Click particles", cfg.sparks),
+                    ("Idle breathing", cfg.idle_breath),
+                    ("Smart snap", cfg.smart_snap),
+                    ("Shake to find", cfg.find_on_shake),
+                ];
+                for (i, (lbl, on)) in sw_labels.iter().enumerate() {
+                    let r = feel_switch_rect(i);
+                    txt(
+                        self.f_sub,
+                        if *on { c_dk_pri } else { c_dk_mut },
+                        lbl,
+                        RectF::new(r.x, r.y, r.w - 40.0, r.h),
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                    );
                 }
             }
             Tab::Tune => {
-                txt(self.f_sec, c_pri, "Full Physics & Effects Tuning (Auto-Saved)", RectF::new(cx_base, 86.0, 380.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                let sliders = [
-                    ("Hover / Response Speed", format!("{:.2}x", cfg.response_speed)),
-                    ("Motion Trail Length", format!("{}%", (cfg.trail_length * 100.0).round() as u32)),
-                    ("Glider Gravity (0 = Zero-G!)", format!("{:.2}x", cfg.glider_gravity)),
-                    ("Glider Swing / Momentum", format!("{:.2}x", cfg.glider_momentum)),
-                    ("Click Bounce Strength", format!("{:.2}x", cfg.click_bounce)),
-                    ("Smart Snap Glow & Opacity", format!("{}%", (cfg.snap_opacity * 100.0).round() as u32)),
+                let specs = [
+                    ("Response", format!("{:.2}x", cfg.response_speed)),
+                    ("Trail length", format!("{}%", (cfg.trail_length * 100.0).round() as u32)),
+                    ("Gravity", format!("{:.2}x", cfg.glider_gravity)),
+                    ("Momentum", format!("{:.2}x", cfg.glider_momentum)),
+                    ("Click bounce", format!("{:.2}x", cfg.click_bounce)),
+                    ("Snap glow", format!("{}%", (cfg.snap_opacity * 100.0).round() as u32)),
                 ];
-                for (i, (title, val)) in sliders.iter().enumerate() {
-                    let sl = self.tune_slider_rect(i);
-                    txt(self.f_sec, c_pri, title, RectF::new(sl.x, sl.y - 24.0, 320.0, 18.0), DT_LEFT | DT_SINGLELINE);
-                    txt(self.f_sec, c_acc, val, RectF::new(sl.x + sl.w - 76.0, sl.y - 24.0, 76.0, 18.0), DT_CENTER | DT_SINGLELINE);
+                for (i, (lbl, val)) in specs.iter().enumerate() {
+                    let cx = fader_col_cx(i);
+                    txt(self.f_fader, c_dk_pri, val, RectF::new(cx - 56.0, 434.0, 112.0, 26.0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    txt(self.f_sub, c_dk_mut, lbl, RectF::new(cx - 56.0, 588.0, 112.0, 22.0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
             }
             Tab::System => {
-                txt(self.f_sec, c_pri, "Safety, Games & Persistence", RectF::new(cx_base, 86.0, 320.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                let rows = [
-                    ("Hide Default Windows Cursor", "Watchdog-protected: always restores even on hard-kill"),
-                    ("Game & Fullscreen Auto-Pause", "Automatically pauses in fullscreen games & excluded apps"),
-                    ("Start with Windows", "Launch quietly in System Tray when you sign in (HKCU Run)"),
+                let sw_labels = [
+                    ("Hide Windows cursor", cfg.hide_native),
+                    ("Pause in fullscreen games", cfg.game_auto_pause),
+                    ("Start with Windows", cfg.auto_start),
                 ];
-                for (i, (title, desc)) in rows.iter().enumerate() {
-                    let r = self.sys_row_rect(i);
-                    txt(self.f_sec, c_pri, title, RectF::new(r.x + 18.0, r.y + 13.0, r.w - 92.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                    txt(self.f_sub, c_mut, desc, RectF::new(r.x + 18.0, r.y + 35.0, r.w - 92.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                for (i, (lbl, on)) in sw_labels.iter().enumerate() {
+                    let r = sys_switch_rect(i);
+                    txt(
+                        self.f_btn,
+                        if *on { c_dk_pri } else { c_dk_mut },
+                        lbl,
+                        RectF::new(r.x, r.y, r.w - 40.0, r.h),
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                    );
                 }
-                txt(self.f_btn, c_danger, "Quit & Restore", self.sys_btn_rect(0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 let u_lbl = match &self.update_status {
-                    UpdateStatus::Idle => "Check Updates",
+                    UpdateStatus::Idle => "Check for updates",
                     UpdateStatus::Checking => "Checking...",
-                    UpdateStatus::UpToDate => "Up to Date!",
-                    UpdateStatus::Available { .. } => "Install Update",
-                    UpdateStatus::Error(_) => "Retry Check",
+                    UpdateStatus::UpToDate => "Up to date!",
+                    UpdateStatus::Available { .. } => "Install update",
+                    UpdateStatus::Error(_) => "Retry check",
                 };
-                txt(self.f_btn, c_pri, u_lbl, self.sys_btn_rect(1), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                txt(self.f_btn, c_sage, "Open Config", self.sys_btn_rect(2), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                txt(self.f_btn, rgb_to_bgr(Rgba::new(201, 138, 26, 255)), "Reset Defaults", self.sys_btn_rect(3), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_sub, c_dk_pri, u_lbl, sys_btn_rect(0), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_sub, c_dk_pri, "Open config", sys_btn_rect(1), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_sub, c_btn_dark, "Reset defaults", sys_btn_rect(2), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                txt(self.f_sub, c_btn_dark, "Quit and restore", sys_btn_rect(3), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-                let st_line = match auto_pause_reason {
-                    Some(reason) => format!("Status: Auto-Paused ({})", reason),
+                let footer = match auto_pause_reason {
+                    Some(reason) => format!("Auto-paused: {}", reason),
                     None => match &self.status_note {
                         Some(note) => note.clone(),
                         None => match &self.update_status {
-                            UpdateStatus::Idle => format!("{} custom cursors  ·  {} themes  ·  {} excluded apps", customs.len(), themes.len(), cfg.excluded_apps.len()),
-                            UpdateStatus::Checking => "Checking GitHub Releases...".to_string(),
+                            UpdateStatus::Idle => format!(
+                                "{} custom cursors, {} themes, {} excluded apps",
+                                customs.len(),
+                                themes.len(),
+                                cfg.excluded_apps.len()
+                            ),
+                            UpdateStatus::Checking => "Checking GitHub Releases...".into(),
                             UpdateStatus::UpToDate => format!("v{} is the latest version on GitHub.", APP_VERSION),
-                            UpdateStatus::Available { tag, .. } => format!("New update: {} — click Install Update!", tag),
+                            UpdateStatus::Available { tag, .. } => format!("New update available: {} — click Install update!", tag),
                             UpdateStatus::Error(e) => e.clone(),
                         },
                     },
                 };
-                txt(self.f_sec, c_pri, "Live Status & Shortcuts", RectF::new(cx_base + 20.0, 456.0, 260.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                txt(self.f_sub, c_mut, &st_line, RectF::new(cx_base + 20.0, 484.0, cw_base - 40.0, 18.0), DT_LEFT | DT_SINGLELINE);
-                txt(self.f_sub, c_mut, "Ctrl+Alt+O Panel · Ctrl+Alt+F Find · Ctrl+Alt+P Pause · Ctrl+Alt+Q Quit", RectF::new(cx_base + 20.0, 510.0, cw_base - 40.0, 18.0), DT_LEFT | DT_SINGLELINE);
-                txt(self.f_sub, c_mut, "Close (×) exits & restores cursor · Hide minimizes to System Tray", RectF::new(cx_base + 20.0, 534.0, cw_base - 40.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                txt(self.f_sub, c_dk_mut, &footer, RectF::new(40.0, 594.0, 880.0, 22.0), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             }
         }
 
@@ -1114,15 +1897,472 @@ impl SettingsUi {
         let _ = BitBlt(hdc, 0, 0, UI_W, UI_H, mdc, 0, 0, SRCCOPY);
         let _ = ReleaseDC(self.hwnd, hdc);
     }
+
+    fn draw_stage_look(&mut self, cfg: &AppSettings, accent: Rgba) {
+        let p0 = (165.0, 292.0);
+        let p1 = (310.0, 318.0);
+        let p2 = (350.0, 132.0);
+        let p3 = (610.0, 132.0);
+
+        let mut pb = PathBuilder::new();
+        pb.move_to(p0.0, p0.1);
+        pb.cubic_to(p1.0, p1.1, p2.0, p2.1, p3.0, p3.1);
+        if let Some(curve) = pb.finish() {
+            if let Some(soft_grad) = LinearGradient::new(
+                SkPoint::from_xy(p0.0, p0.1),
+                SkPoint::from_xy(p3.0, p3.1),
+                vec![
+                    GradientStop::new(0.0, Color::from_rgba8(accent.r, accent.g, accent.b, 0)),
+                    GradientStop::new(0.55, Color::from_rgba8(accent.r, accent.g, accent.b, 16)),
+                    GradientStop::new(1.0, Color::from_rgba8(accent.r, accent.g, accent.b, 56)),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            ) {
+                let mut sp = Paint::default();
+                sp.shader = soft_grad;
+                sp.anti_alias = true;
+                self.pixmap.stroke_path(
+                    &curve,
+                    &sp,
+                    &Stroke {
+                        width: 7.0,
+                        line_cap: LineCap::Round,
+                        ..Stroke::default()
+                    },
+                    Transform::identity(),
+                    None,
+                );
+            }
+            if let Some(main_grad) = LinearGradient::new(
+                SkPoint::from_xy(p0.0, p0.1),
+                SkPoint::from_xy(p3.0, p3.1),
+                vec![
+                    GradientStop::new(0.0, Color::from_rgba8(accent.r, accent.g, accent.b, 0)),
+                    GradientStop::new(0.35, Color::from_rgba8(accent.r, accent.g, accent.b, 56)),
+                    GradientStop::new(0.78, Color::from_rgba8(accent.r, accent.g, accent.b, 185)),
+                    GradientStop::new(1.0, Color::from_rgba8(accent.r, accent.g, accent.b, 255)),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            ) {
+                let mut mp = Paint::default();
+                mp.shader = main_grad;
+                mp.anti_alias = true;
+                self.pixmap.stroke_path(
+                    &curve,
+                    &mp,
+                    &Stroke {
+                        width: 2.3,
+                        line_cap: LineCap::Round,
+                        ..Stroke::default()
+                    },
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+
+        // 7 velocity-spaced fading ghosts along the Bezier curve
+        let ghosts = [
+            (0.06, 0.06),
+            (0.13, 0.10),
+            (0.22, 0.15),
+            (0.37, 0.22),
+            (0.57, 0.31),
+            (0.75, 0.42),
+            (0.89, 0.55),
+        ];
+        let hero_sc = (cfg.size_scale / 1.2).clamp(0.65, 1.55);
+        for (t, op) in ghosts {
+            let (gx, gy) = cubic_pt(p0, p1, p2, p3, t);
+            let (dx, dy) = cubic_tan(p0, p1, p2, p3, t);
+            let ang = dy.atan2(dx).to_degrees() + 46.0;
+            draw_hero_cursor(&mut self.pixmap, cfg.shape, gx, gy, hero_sc, ang, STAGE_WHITE.with_alpha(op));
+        }
+
+        // Subtle breathing click ripple at hero tip
+        let pulse = (self.anim_t * 1.4).sin() * 0.5 + 0.5;
+        stroke_circle(&mut self.pixmap, p3.0, p3.1, 22.0 + pulse * 5.0, accent.with_alpha(0.58 - pulse * 0.16), 1.3);
+        fill_circle(&mut self.pixmap, p3.0, p3.1, 3.0, accent);
+
+        let (edx, edy) = cubic_tan(p0, p1, p2, p3, 1.0);
+        let eang = edy.atan2(edx).to_degrees() + 46.0;
+        draw_hero_cursor(&mut self.pixmap, cfg.shape, p3.0, p3.1, hero_sc, eang, STAGE_WHITE);
+    }
+
+    fn draw_stage_feel(&mut self, cfg: &AppSettings, accent: Rgba) {
+        let px = 585.0;
+        let py = 118.0;
+
+        // Faint dashed swing arc beneath hanging cursor
+        for i in 0..16 {
+            let a = (20.0 + i as f32 * 8.8).to_radians();
+            let (c, s) = (a.cos(), a.sin());
+            fill_circle(&mut self.pixmap, px + c * 92.0 - 4.0, py + s * 92.0 + 18.0, 1.0, accent.with_alpha(0.24));
+        }
+
+        // Tapered sweeping ribbon trail
+        let mut rpb = PathBuilder::new();
+        rpb.move_to(155.0, 295.0);
+        rpb.cubic_to(285.0, 305.0, 360.0, 155.0, px, py);
+        rpb.cubic_to(375.0, 182.0, 295.0, 316.0, 155.0, 295.0);
+        rpb.close();
+        if let Some(ribbon) = rpb.finish() {
+            if let Some(grad) = LinearGradient::new(
+                SkPoint::from_xy(155.0, 295.0),
+                SkPoint::from_xy(px, py),
+                vec![
+                    GradientStop::new(0.0, Color::from_rgba8(accent.r, accent.g, accent.b, 0)),
+                    GradientStop::new(0.45, Color::from_rgba8(accent.r, accent.g, accent.b, 42)),
+                    GradientStop::new(1.0, Color::from_rgba8(accent.r, accent.g, accent.b, 128)),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            ) {
+                let mut rp = Paint::default();
+                rp.shader = grad;
+                rp.anti_alias = true;
+                self.pixmap.fill_path(&ribbon, &rp, FillRule::Winding, Transform::identity(), None);
+            }
+        }
+        let mut et = PathBuilder::new();
+        et.move_to(155.0, 295.0);
+        et.cubic_to(285.0, 305.0, 360.0, 155.0, px, py);
+        if let Some(p) = et.finish() {
+            if let Some(grad) = LinearGradient::new(
+                SkPoint::from_xy(155.0, 295.0),
+                SkPoint::from_xy(px, py),
+                vec![
+                    GradientStop::new(0.0, Color::from_rgba8(accent.r, accent.g, accent.b, 0)),
+                    GradientStop::new(0.45, Color::from_rgba8(accent.r, accent.g, accent.b, 105)),
+                    GradientStop::new(1.0, Color::from_rgba8(accent.r, accent.g, accent.b, 255)),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            ) {
+                let mut ep = Paint::default();
+                ep.shader = grad;
+                ep.anti_alias = true;
+                self.pixmap.stroke_path(
+                    &p,
+                    &ep,
+                    &Stroke {
+                        width: 2.0,
+                        line_cap: LineCap::Round,
+                        ..Stroke::default()
+                    },
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+
+        // Pendulum pivot + gentle swinging cursor
+        let swing_amp = if cfg.glider_rotate {
+            16.0 * cfg.glider_momentum.clamp(0.4, 1.8)
+        } else if cfg.lean {
+            6.0
+        } else {
+            0.0
+        };
+        let swing = (self.anim_t * (1.2 + cfg.glider_gravity * 0.65)).sin() * swing_amp - 10.0;
+        stroke_circle(&mut self.pixmap, px, py, 14.0, accent.with_alpha(0.48), 1.3);
+        fill_circle(&mut self.pixmap, px, py, 3.0, accent);
+        draw_hero_cursor(&mut self.pixmap, cfg.shape, px, py, (cfg.size_scale / 1.2).clamp(0.7, 1.4), swing, STAGE_WHITE);
+    }
+
+    fn draw_stage_tune(&mut self, cfg: &AppSettings, accent: Rgba) {
+        let ox = 480.0;
+        let oy = 54.0;
+        let rad = 222.0;
+
+        // Subtle dotted plumb line
+        for i in 0..22 {
+            fill_circle(&mut self.pixmap, ox, oy + 10.0 + i as f32 * 9.5, 1.0, STAGE_WHITE.with_alpha(0.12));
+        }
+        fill_circle(&mut self.pixmap, ox, oy, 2.8, STAGE_WHITE.with_alpha(0.32));
+
+        // Dotted swing arc curve
+        for i in 0..42 {
+            let frac = i as f32 / 41.0;
+            let a = (32.0 + frac * 116.0).to_radians();
+            let ax = ox + a.cos() * rad;
+            let ay = oy + a.sin() * rad;
+            fill_circle(&mut self.pixmap, ax, ay, 1.35, accent.with_alpha(0.78));
+        }
+
+        // Faint ghosts on left & center
+        draw_hero_cursor(&mut self.pixmap, cfg.shape, 322.0, 232.0, 0.92, -32.0, STAGE_WHITE.with_alpha(0.16));
+        draw_hero_cursor(&mut self.pixmap, cfg.shape, 480.0, 276.0, 0.92, -12.0, STAGE_WHITE.with_alpha(0.28));
+
+        // Active cursor riding the dotted arc based on physics sliders
+        let speed = 0.8 + cfg.response_speed * 0.5 + cfg.glider_gravity * 0.35;
+        let swing_t = (self.anim_t * speed).sin() * (0.45 * cfg.glider_momentum.clamp(0.3, 1.3));
+        let ang = (90.0 - swing_t * 68.0).to_radians();
+        let ax = ox + ang.cos() * rad;
+        let ay = oy + ang.sin() * rad;
+        stroke_circle(&mut self.pixmap, ax, ay, 16.0, accent.with_alpha(0.52), 1.3);
+        fill_circle(&mut self.pixmap, ax, ay, 3.2, accent);
+        draw_hero_cursor(&mut self.pixmap, cfg.shape, ax, ay, 0.94, swing_t * 44.0, STAGE_WHITE);
+    }
+
+    fn draw_stage_system(&mut self, pal: StudioPalette, accent: Rgba) {
+        for i in 0..6 {
+            let r = keycap_rect(i);
+            let hov = r.contains(self.hover_x, self.hover_y);
+            let pressed = self.keycap_flash.map(|(k, _)| k) == Some(i);
+            let dy = if pressed { 2.0 } else { 0.0 };
+
+            // Deep shadow + bottom bevel
+            fill_rr(
+                &mut self.pixmap,
+                RectF::new(r.x, r.y + 8.0, r.w, r.h + 2.0),
+                12.0,
+                Rgba::new(0, 0, 0, 120),
+            );
+            fill_rr(
+                &mut self.pixmap,
+                RectF::new(r.x, r.y + dy, r.w, r.h),
+                12.0,
+                pal.keycap_bevel,
+            );
+            fill_rr(
+                &mut self.pixmap,
+                RectF::new(r.x, r.y + dy, r.w, r.h - if pressed { 3.0 } else { 5.0 }),
+                12.0,
+                pal.keycap_outer,
+            );
+            stroke_rr(
+                &mut self.pixmap,
+                RectF::new(r.x + 0.5, r.y + dy + 0.5, r.w - 1.0, r.h - if pressed { 4.0 } else { 6.0 }),
+                12.0,
+                if hov { accent.with_alpha(0.45) } else { pal.keycap_border },
+                1.0,
+            );
+            let inner = RectF::new(r.x + 5.0, r.y + dy + 5.0, r.w - 10.0, r.h - if pressed { 12.0 } else { 14.0 });
+            fill_rr(&mut self.pixmap, inner, 8.0, pal.keycap_face);
+            stroke_rr(&mut self.pixmap, inner, 8.0, Rgba::new(255, 255, 255, 16), 1.0);
+            if i == 0 {
+                fill_circle(&mut self.pixmap, inner.x + 11.0, inner.y + 11.0, 3.0, accent);
+            }
+        }
+    }
+
+    fn draw_deck_look(
+        &mut self,
+        cfg: &AppSettings,
+        themes: &[Theme],
+        pal: StudioPalette,
+        accent: Rgba,
+    ) {
+        // 8 large 44px silhouettes on a shared baseline (NO boxes!)
+        for (i, s) in CursorShape::ALL.iter().enumerate() {
+            let r = shelf_rect(i);
+            let active = cfg.shape == *s;
+            let hov = r.contains(self.hover_x, self.hover_y);
+            let lift = if active { -8.0 } else if hov { -3.0 } else { 0.0 };
+            let col = if active || hov {
+                pal.deck_ink
+            } else {
+                pal.deck_ink.with_alpha(0.75)
+            };
+            draw_shelf_icon(&mut self.pixmap, *s, r.x + r.w / 2.0, r.y + 32.0 + lift, col);
+            if active {
+                fill_rr(
+                    &mut self.pixmap,
+                    RectF::new(r.x + r.w / 2.0 - 14.0, r.y + 62.0 + lift, 28.0, 2.8),
+                    1.4,
+                    accent,
+                );
+            }
+        }
+
+        // Left: 5 overlapping two-tone diagonal circle theme swatches
+        let max_sw = themes.len().min(5);
+        for i in (0..max_sw).rev() {
+            let sr = theme_swatch_rect(i);
+            let cx = sr.x + 12.0;
+            let cy = sr.y + 12.0;
+            let active = cfg.theme_idx == i || (i == 4 && cfg.theme_idx >= 4);
+            if active {
+                fill_circle(&mut self.pixmap, cx, cy, 14.5, pal.deck_ink);
+                fill_circle(&mut self.pixmap, cx, cy, 12.8, pal.deck_bg);
+            } else {
+                fill_circle(&mut self.pixmap, cx, cy, 13.5, pal.deck_bg);
+            }
+            // Base dark/fill circle
+            fill_circle(&mut self.pixmap, cx, cy, 11.2, themes[i].fill);
+            // Bottom-right exact diagonal accent half inside r = 11.2
+            let mut half = PathBuilder::new();
+            let rad = 11.2f32;
+            for step in 0..=24 {
+                let a = (-45.0 + step as f32 * (180.0 / 24.0)).to_radians();
+                let px = cx + a.cos() * rad;
+                let py = cy + a.sin() * rad;
+                if step == 0 {
+                    half.move_to(px, py);
+                } else {
+                    half.line_to(px, py);
+                }
+            }
+            half.close();
+            if let Some(p) = half.finish() {
+                let mut ap = Paint::default();
+                ap.set_color(Color::from_rgba8(
+                    themes[i].accent.r,
+                    themes[i].accent.g,
+                    themes[i].accent.b,
+                    255,
+                ));
+                ap.anti_alias = true;
+                self.pixmap.fill_path(&p, &ap, FillRule::Winding, Transform::identity(), None);
+            }
+        }
+
+        // Middle: Pointer size horizontal ruler (0.80x – 1.90x) with 23 major/minor ticks
+        for i in 0..=22 {
+            let tx = RULER_TRACK.x + (i as f32 / 22.0) * RULER_TRACK.w;
+            let major = i % 2 == 0;
+            let h = if major { 13.0 } else { 7.0 };
+            let col = if major {
+                pal.deck_ink.with_alpha(0.48)
+            } else {
+                pal.deck_ink.with_alpha(0.22)
+            };
+            draw_line(&mut self.pixmap, tx, RULER_TRACK.y + 22.0 - h, tx, RULER_TRACK.y + 22.0, col, 1.0);
+        }
+        let frac = ((cfg.size_scale - 0.8) / 1.1).clamp(0.0, 1.0);
+        let nx = RULER_TRACK.x + frac * RULER_TRACK.w;
+        fill_rr(&mut self.pixmap, RectF::new(nx - 1.3, RULER_TRACK.y + 2.0, 2.6, 20.0), 1.3, pal.deck_ink);
+        fill_circle(&mut self.pixmap, nx, RULER_TRACK.y + 1.0, 4.2, pal.deck_ink);
+        fill_circle(&mut self.pixmap, nx, RULER_TRACK.y + 1.0, 2.6, accent);
+    }
+
+    fn draw_deck_feel(&mut self, cfg: &AppSettings, pal: StudioPalette) {
+        let active_idxs = [
+            if cfg.glider_rotate { 2 } else if cfg.lean { 1 } else { 0 },
+            TrailStyle::ALL.iter().position(|x| *x == cfg.trail_style).unwrap_or(0),
+            ParticleStyle::ALL.iter().position(|x| *x == cfg.particle_style).unwrap_or(0),
+            if !cfg.smart_snap { 0 } else if cfg.snap_mode == SnapMode::FocusLens { 2 } else { 1 },
+        ];
+        let counts = [3, 4, 4, 3];
+        for g in 0..4 {
+            for i in 0..counts[g] {
+                let r = feel_pill_rect(g, i);
+                if i == active_idxs[g] {
+                    fill_rr(&mut self.pixmap, r, 14.0, pal.pill_bg);
+                } else if r.contains(self.hover_x, self.hover_y) {
+                    fill_rr(&mut self.pixmap, r, 14.0, pal.deck_subtle);
+                }
+            }
+        }
+        let vals = [
+            cfg.motion_blur,
+            cfg.ripples,
+            cfg.sparks,
+            cfg.idle_breath,
+            cfg.smart_snap,
+            cfg.find_on_shake,
+        ];
+        for (i, on) in vals.iter().enumerate() {
+            let r = feel_switch_rect(i);
+            let tr = RectF::new(r.x + r.w - 28.0, r.y + 4.0, 28.0, 16.0);
+            fill_rr(&mut self.pixmap, tr, 8.0, if *on { pal.switch_on } else { pal.switch_off });
+            fill_circle(
+                &mut self.pixmap,
+                if *on { tr.x + 20.0 } else { tr.x + 8.0 },
+                tr.y + 8.0,
+                6.0,
+                pal.switch_knob,
+            );
+        }
+    }
+
+    fn draw_deck_tune(&mut self, cfg: &AppSettings, pal: StudioPalette, accent: Rgba) {
+        for i in 0..6 {
+            let cx = fader_col_cx(i);
+            let fr = fader_hit_rect(i);
+            let top = fr.y + 6.0;
+            let h = fr.h - 12.0; // ~102px
+            let ratio = Self::fader_frac(cfg, i);
+
+            // Fine left & right tick marks
+            for t in 0..=10 {
+                let ty = top + (t as f32 / 10.0) * h;
+                let major = t == 0 || t == 5 || t == 10;
+                let len = if major { 10.0 } else { 6.0 };
+                let col = if major {
+                    pal.deck_ink.with_alpha(0.38)
+                } else {
+                    pal.deck_ink.with_alpha(0.18)
+                };
+                draw_line(&mut self.pixmap, cx - 10.0 - len, ty, cx - 10.0, ty, col, 1.0);
+                draw_line(&mut self.pixmap, cx + 10.0, ty, cx + 10.0 + len, ty, col, 1.0);
+            }
+
+            // Vertical fader slot + filled bar
+            fill_rr(&mut self.pixmap, RectF::new(cx - 1.3, top, 2.6, h), 1.3, pal.deck_track);
+            let fh = h * ratio;
+            fill_rr(&mut self.pixmap, RectF::new(cx - 1.3, top + h - fh, 2.6, fh), 1.3, pal.deck_ink);
+
+            // Hardware tactile fader cap with thin accent LED strip
+            let cap_y = top + h - fh;
+            let cap = RectF::new(cx - 12.0, cap_y - 5.0, 24.0, 10.0);
+            fill_rr(&mut self.pixmap, cap, 2.5, pal.deck_ink);
+            fill_rr(&mut self.pixmap, RectF::new(cx - 7.0, cap_y - 0.8, 14.0, 1.6), 0.8, accent);
+        }
+    }
+
+    fn draw_deck_system(&mut self, cfg: &AppSettings, pal: StudioPalette) {
+        let vals = [cfg.hide_native, cfg.game_auto_pause, cfg.auto_start];
+        for (i, on) in vals.iter().enumerate() {
+            let r = sys_switch_rect(i);
+            let tr = RectF::new(r.x + r.w - 30.0, r.y + 6.0, 30.0, 16.0);
+            fill_rr(&mut self.pixmap, tr, 8.0, if *on { pal.switch_on } else { pal.switch_off });
+            fill_circle(
+                &mut self.pixmap,
+                if *on { tr.x + 22.0 } else { tr.x + 8.0 },
+                tr.y + 8.0,
+                6.0,
+                pal.switch_knob,
+            );
+        }
+
+        // Right 4 pill action buttons: Check for updates, Open config, Reset defaults (gold), Quit and restore (coral)
+        for i in 0..4 {
+            let br = sys_btn_rect(i);
+            let hov = br.contains(self.hover_x, self.hover_y);
+            match i {
+                0 | 1 => {
+                    fill_rr(
+                        &mut self.pixmap,
+                        br,
+                        19.0,
+                        if hov { pal.deck_subtle } else { pal.deck_bg },
+                    );
+                    stroke_rr(&mut self.pixmap, br, 19.0, pal.deck_border, 1.1);
+                }
+                2 => fill_rr(&mut self.pixmap, br, 19.0, if hov { GOLD.with_alpha(0.88) } else { GOLD }),
+                _ => fill_rr(&mut self.pixmap, br, 19.0, if hov { CORAL.with_alpha(0.88) } else { CORAL }),
+            }
+        }
+    }
 }
 
 impl Drop for SettingsUi {
     fn drop(&mut self) {
         unsafe {
-            let _ = DeleteObject(self.f_title);
-            let _ = DeleteObject(self.f_sec);
+            let _ = DeleteObject(self.f_brand);
+            let _ = DeleteObject(self.f_readout);
+            let _ = DeleteObject(self.f_fader);
+            let _ = DeleteObject(self.f_key_lg);
+            let _ = DeleteObject(self.f_key_sm);
+            let _ = DeleteObject(self.f_tab);
+            let _ = DeleteObject(self.f_bold_sm);
             let _ = DeleteObject(self.f_btn);
             let _ = DeleteObject(self.f_sub);
+            let _ = DeleteObject(self.f_tiny);
             SelectObject(self.mem_dc, self.old_obj);
             let _ = DeleteObject(self.mem_bmp);
             let _ = DeleteDC(self.mem_dc);
