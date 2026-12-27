@@ -296,8 +296,9 @@ fn snap_mode_rect(i: usize) -> RectF {
 fn feel_grid_rect(i: usize) -> RectF {
     let col = (i % 2) as f32;
     let row = (i / 2) as f32;
-    RectF::new(336.0 + col * 284.0, 328.0 + row * 82.0, 272.0, 70.0)
+    RectF::new(336.0 + col * 284.0, 326.0 + row * 68.0, 272.0, 58.0)
 }
+const SNAP_SLIDER_HIT: RectF = RectF::new(356.0, 558.0, 516.0, 24.0);
 
 fn sys_row_rect(i: usize) -> RectF {
     RectF::new(336.0, 180.0 + i as f32 * 76.0, 556.0, 66.0)
@@ -313,6 +314,7 @@ pub struct SettingsUi {
     hover_x: f32,
     hover_y: f32,
     dragging_slider: bool,
+    dragging_snap_slider: bool,
     anim_t: f32,
     update_status: UpdateStatus,
     update_rx: Option<std::sync::mpsc::Receiver<UpdateStatus>>,
@@ -400,6 +402,7 @@ impl SettingsUi {
             hover_x: -100.0,
             hover_y: -100.0,
             dragging_slider: false,
+            dragging_snap_slider: false,
             anim_t: 0.0,
             update_status: UpdateStatus::Idle,
             update_rx: None,
@@ -451,9 +454,16 @@ impl SettingsUi {
                         let frac = ((x - SLIDER_HIT.x) / SLIDER_HIT.w).clamp(0.0, 1.0);
                         cfg.size_scale = 0.8 + frac * 1.1;
                         action = UiAction::Changed;
+                    } else if self.dragging_snap_slider && self.tab == Tab::Feel {
+                        let frac = ((x - SNAP_SLIDER_HIT.x) / SNAP_SLIDER_HIT.w).clamp(0.0, 1.0);
+                        cfg.snap_opacity = 0.15 + frac * 0.85;
+                        action = UiAction::Changed;
                     }
                 }
-                WM_LBUTTONUP => self.dragging_slider = false,
+                WM_LBUTTONUP => {
+                    self.dragging_slider = false;
+                    self.dragging_snap_slider = false;
+                }
                 WM_LBUTTONDOWN => {
                     dirty = true;
                     if POWER_BTN.contains(x, y) {
@@ -501,6 +511,12 @@ impl SettingsUi {
 
                                 if snap_mode_rect(0).contains(x, y) { cfg.snap_mode = SnapMode::Halo; action = UiAction::Changed; }
                                 else if snap_mode_rect(1).contains(x, y) { cfg.snap_mode = SnapMode::FocusLens; action = UiAction::Changed; }
+                                if SNAP_SLIDER_HIT.contains(x, y) {
+                                    self.dragging_snap_slider = true;
+                                    let frac = ((x - SNAP_SLIDER_HIT.x) / SNAP_SLIDER_HIT.w).clamp(0.0, 1.0);
+                                    cfg.snap_opacity = 0.15 + frac * 0.85;
+                                    action = UiAction::Changed;
+                                }
 
                                 for i in 0..6 {
                                     if feel_grid_rect(i).contains(x, y) {
@@ -677,12 +693,21 @@ impl SettingsUi {
                 for (i, on) in vals.iter().enumerate() {
                     let r = feel_grid_rect(i);
                     let hov = r.contains(self.hover_x, self.hover_y);
-                    fill_rr(&mut self.pixmap, r, 13.0, if hov { BG_CARD_HOVER } else { BG_CARD });
-                    stroke_rr(&mut self.pixmap, r, 13.0, if *on { ACCENT.with_alpha(0.35) } else { BORDER_SUBTLE }, 1.0);
-                    let pill = RectF::new(r.x + r.w - 58.0, r.y + 22.0, 42.0, 26.0);
-                    fill_rr(&mut self.pixmap, pill, 13.0, if *on { ACCENT } else { TRACK_OFF });
-                    fill_circle(&mut self.pixmap, if *on { pill.x + 29.0 } else { pill.x + 13.0 }, pill.y + 13.0, 9.0, Rgba::new(248, 250, 252, 255));
+                    fill_rr(&mut self.pixmap, r, 12.0, if hov { BG_CARD_HOVER } else { BG_CARD });
+                    stroke_rr(&mut self.pixmap, r, 12.0, if *on { ACCENT.with_alpha(0.35) } else { BORDER_SUBTLE }, 1.0);
+                    let pill = RectF::new(r.x + r.w - 56.0, r.y + 17.0, 42.0, 24.0);
+                    fill_rr(&mut self.pixmap, pill, 12.0, if *on { ACCENT } else { TRACK_OFF });
+                    fill_circle(&mut self.pixmap, if *on { pill.x + 29.0 } else { pill.x + 13.0 }, pill.y + 12.0, 8.5, Rgba::new(248, 250, 252, 255));
                 }
+
+                // Smart Snap Brightness / Glow Slider Card
+                let sc = RectF::new(336.0, 534.0, 556.0, 58.0);
+                fill_rr(&mut self.pixmap, sc, 13.0, BG_CARD);
+                stroke_rr(&mut self.pixmap, sc, 13.0, BORDER_SUBTLE, 1.0);
+                fill_rr(&mut self.pixmap, RectF::new(SNAP_SLIDER_HIT.x, 569.0, SNAP_SLIDER_HIT.w, 5.5), 3.0, TRACK_OFF);
+                let sfrac = ((cfg.snap_opacity - 0.15) / 0.85).clamp(0.0, 1.0);
+                fill_rr(&mut self.pixmap, RectF::new(SNAP_SLIDER_HIT.x, 569.0, SNAP_SLIDER_HIT.w * sfrac, 5.5), 3.0, SAGE);
+                fill_circle(&mut self.pixmap, SNAP_SLIDER_HIT.x + SNAP_SLIDER_HIT.w * sfrac, 571.5, 8.5, Rgba::new(248, 250, 252, 255));
             }
             Tab::System => {
                 let vals = [cfg.hide_native, cfg.game_auto_pause, cfg.auto_start];
@@ -811,9 +836,12 @@ impl SettingsUi {
                 ];
                 for (i, (title, desc)) in items.iter().enumerate() {
                     let r = feel_grid_rect(i);
-                    txt(f_sec, c_white, title, RectF::new(r.x + 16.0, r.y + 14.0, 188.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                    txt(f_sub, c_muted, desc, RectF::new(r.x + 16.0, r.y + 36.0, 194.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                    txt(f_sec, c_white, title, RectF::new(r.x + 16.0, r.y + 10.0, 192.0, 19.0), DT_LEFT | DT_SINGLELINE);
+                    txt(f_sub, c_muted, desc, RectF::new(r.x + 16.0, r.y + 30.0, 196.0, 17.0), DT_LEFT | DT_SINGLELINE);
                 }
+                txt(f_sec, c_white, "Smart Snap Glow & Opacity", RectF::new(356.0, 542.0, 240.0, 18.0), DT_LEFT | DT_SINGLELINE);
+                let spct = format!("{}%", (cfg.snap_opacity * 100.0).round() as u32);
+                txt(f_sec, c_sage, &spct, RectF::new(800.0, 542.0, 72.0, 18.0), DT_CENTER | DT_SINGLELINE);
             }
             Tab::System => {
                 txt(f_sec, c_white, "Safety, Games & Persistence", RectF::new(336.0, 152.0, 320.0, 20.0), DT_LEFT | DT_SINGLELINE);

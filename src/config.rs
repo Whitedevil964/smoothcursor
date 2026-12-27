@@ -202,6 +202,7 @@ pub struct AppSettings {
     // v0.2 features
     pub smart_snap: bool,
     pub snap_mode: SnapMode,
+    pub snap_opacity: f32,
     pub game_auto_pause: bool,
     pub find_on_shake: bool,
     pub auto_start: bool,
@@ -224,6 +225,7 @@ impl Default for AppSettings {
             size_scale: 1.15,
             smart_snap: true,
             snap_mode: SnapMode::Halo,
+            snap_opacity: 0.70,
             game_auto_pause: true,
             find_on_shake: true,
             auto_start: false,

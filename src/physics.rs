@@ -42,6 +42,8 @@ pub struct CursorPhysics {
     pub cur_y: f32,
     pos_vx: f32,
     pos_vy: f32,
+    prev_vx: f32,
+    prev_vy: f32,
     pub lean_deg: f32,
     lean_vel: f32,
     pub scale: f32,
@@ -74,6 +76,8 @@ impl CursorPhysics {
             cur_y: start_y,
             pos_vx: 0.0,
             pos_vy: 0.0,
+            prev_vx: 0.0,
+            prev_vy: 0.0,
             lean_deg: 0.0,
             lean_vel: 0.0,
             scale: 1.15,
@@ -162,7 +166,9 @@ impl CursorPhysics {
         // Strong EMA smoothing removes 1-pixel Windows staircase jitter completely (zero shake!)
         let inst_vx = (dx / dt) * 0.016;
         let inst_vy = (dy / dt) * 0.016;
-        let vel_smooth = 1.0 - (-9.5 * dt).exp();
+        let vel_smooth = 1.0 - (-11.0 * dt).exp();
+        self.prev_vx = self.pos_vx;
+        self.prev_vy = self.pos_vy;
         self.pos_vx += (inst_vx - self.pos_vx) * vel_smooth;
         self.pos_vy += (inst_vy - self.pos_vy) * vel_smooth;
 
@@ -170,7 +176,11 @@ impl CursorPhysics {
         let vy_frame = self.pos_vy;
         self.speed = (vx_frame * vx_frame + vy_frame * vy_frame).sqrt();
 
-        // Track continuous idle time for smooth gravity self-righting & live-wallpaper float
+        // Mouse linear acceleration (drives real physical pendulum inertia!)
+        let acc_x = ((self.pos_vx - self.prev_vx) / dt).clamp(-900.0, 900.0);
+        let acc_y = ((self.pos_vy - self.prev_vy) / dt).clamp(-900.0, 900.0);
+
+        // Track continuous idle time for gentle live-wallpaper float
         let is_resting = self.speed < 0.8 && !self.is_down;
         if is_resting {
             self.idle_time += dt;
@@ -194,49 +204,46 @@ impl CursorPhysics {
         self.float_y = sway_y * self.idle_weight;
         let idle_sway_deg = (self.time * 0.85).sin() * 3.8 * self.idle_weight;
 
-        // Silky rotation: Glider Mode turns toward heading while moving, then GRAVITY gently pulls it upright (0°)!
-        let target_angle = if !matches!(state, CursorState::Arrow | CursorState::Hand) {
-            0.0
+        if !matches!(state, CursorState::Arrow | CursorState::Hand) {
+            self.lean_vel += ((0.0 - self.lean_deg) * 180.0 - self.lean_vel * 26.0) * dt;
+            self.lean_deg += self.lean_vel * dt;
         } else if cfg.glider_rotate {
-            if self.speed > 2.6 {
-                let heading_deg = vy_frame.atan2(vx_frame).to_degrees() + 90.0;
-                let mut diff = heading_deg - self.lean_deg;
-                while diff > 180.0 {
-                    diff -= 360.0;
-                }
-                while diff < -180.0 {
-                    diff += 360.0;
-                }
-                self.lean_deg + diff
-            } else if self.idle_time > 0.22 {
-                // Gravity self-righting: shortest arc back to upright 0° (never stays upside down!)
-                let mut back = (0.0 + idle_sway_deg) - self.lean_deg;
-                while back > 180.0 {
-                    back -= 360.0;
-                }
-                while back < -180.0 {
-                    back += 360.0;
-                }
-                self.lean_deg + back
-            } else {
-                self.lean_deg
-            }
-        } else if cfg.lean {
-            (vx_frame * 0.72).clamp(-14.0, 14.0) + idle_sway_deg
-        } else {
-            idle_sway_deg
-        };
+            // TRUE REAL-WORLD PENDULUM PHYSICS (100% free will — zero fake animation timers!)
+            // Cursor hangs by its tip: moving accelerates the pivot, real inertia swings the body freely,
+            // and gravity (-g * sin(theta)) continuously pulls the center of mass straight down!
+            let theta = self.lean_deg.to_radians();
+            let omega = self.lean_vel.to_radians();
 
-        // Soft pendulum gravity when returning upright, crisp silky response while gliding
-        let (rot_stiff, rot_damp) = if cfg.glider_rotate && self.idle_time > 0.22 {
-            (46.0, 10.5) // natural gravity pendulum settle (gentle cushion, never stuck!)
-        } else if cfg.glider_rotate {
-            (135.0, 26.0)
+            let gravity = 28.0_f32;       // continuous downward pull
+            let inertia_k = 0.045_f32;    // how freely mouse flicks whip the pointer around
+            let air_drag = 3.6_f32;       // silky natural air damping (keeps momentum, swings gently!)
+
+            // Torque = gravity + inertial pivot coupling - air drag
+            let torque_grav = -gravity * theta.sin();
+            let torque_inertia = inertia_k * (-acc_x * theta.cos() + acc_y * theta.sin());
+            let torque_drag = -air_drag * omega;
+
+            // Gentle live-wallpaper breeze when resting
+            let breeze = (self.time * 0.85).sin() * 0.45 * self.idle_weight;
+
+            let alpha_rad = torque_grav + torque_inertia + torque_drag + breeze;
+            let new_omega = (omega + alpha_rad * dt).clamp(-18.0, 18.0);
+            let mut new_deg = self.lean_deg + new_omega.to_degrees() * dt;
+            // Keep angle normalized cleanly in (-180, 180]
+            while new_deg > 180.0 { new_deg -= 360.0; }
+            while new_deg <= -180.0 { new_deg += 360.0; }
+
+            self.lean_vel = new_omega.to_degrees();
+            self.lean_deg = new_deg;
         } else {
-            (150.0, 26.0)
-        };
-        self.lean_vel += ((target_angle - self.lean_deg) * rot_stiff - self.lean_vel * rot_damp) * dt;
-        self.lean_deg += self.lean_vel * dt;
+            let target_angle = if cfg.lean {
+                (vx_frame * 0.72).clamp(-14.0, 14.0) + idle_sway_deg
+            } else {
+                idle_sway_deg
+            };
+            self.lean_vel += ((target_angle - self.lean_deg) * 150.0 - self.lean_vel * 26.0) * dt;
+            self.lean_deg += self.lean_vel * dt;
+        }
 
         // Subtle, refined squash & stretch based on speed (no frantic stretching)
         let norm = (self.speed / 36.0).min(1.0);

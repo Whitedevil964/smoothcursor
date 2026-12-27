@@ -431,7 +431,7 @@ fn main() {
             last = now;
 
             if !active {
-                let _ = snap.update(false, cfg.snap_mode, &themes[cfg.theme_idx], 0.0, 0.0, dt);
+                let _ = snap.update(false, cfg.snap_mode, cfg.snap_opacity, &themes[cfg.theme_idx], 0.0, 0.0, dt);
                 std::thread::sleep(Duration::from_millis(45));
                 continue;
             }
@@ -465,7 +465,7 @@ fn main() {
             phys.update(pt.x as f32, pt.y as f32, state, &cfg, dt);
 
             let th = &themes[cfg.theme_idx];
-            let lens_active = snap.update(cfg.smart_snap, cfg.snap_mode, th, phys.cur_x, phys.cur_y, dt);
+            let lens_active = snap.update(cfg.smart_snap, cfg.snap_mode, cfg.snap_opacity, th, phys.cur_x, phys.cur_y, dt);
             let target_dim = if lens_active { 0.25 } else { 1.0 };
             phys.lens_dim += (target_dim - phys.lens_dim) * (1.0 - (-18.0 * dt).exp());
 
@@ -507,8 +507,8 @@ fn main() {
                 );
             }
 
-            // Keep overlay strictly above taskbars, Smooth shell, Alt+Tab & toast notifications
-            if last_zorder.elapsed() >= Duration::from_millis(10) {
+            // ALWAYS keep main cursor strictly above SmartSnap, multi-tab hover popups, taskbars & notifications
+            if moved || clicked || last_zorder.elapsed() >= Duration::from_millis(8) {
                 let _ = SetWindowPos(
                     hwnd,
                     HWND_TOPMOST,

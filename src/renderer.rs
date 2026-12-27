@@ -153,13 +153,27 @@ impl Renderer {
             }
         }
 
-        // Soft ambient glow halo behind cursor tip
-        if let Some(glow_path) = circle_path(HALF, HALF, 38.0) {
-            let mut paint = Paint::default();
-            paint.set_color(to_color(theme.accent.with_alpha(0.08)));
-            paint.anti_alias = true;
-            self.pixmap
-                .fill_path(&glow_path, &paint, FillRule::Winding, Transform::identity(), None);
+        // Soft feathered radial glow behind cursor tip (NO hard sticker circle!)
+        let px = HALF + phys.float_x;
+        let py = HALF + phys.float_y;
+        if let Some(grad) = tiny_skia::RadialGradient::new(
+            tiny_skia::Point::from_xy(px, py),
+            tiny_skia::Point::from_xy(px, py),
+            34.0,
+            vec![
+                tiny_skia::GradientStop::new(0.0, to_color(theme.accent.with_alpha(0.16 * phys.lens_dim))),
+                tiny_skia::GradientStop::new(0.5, to_color(theme.accent.with_alpha(0.05 * phys.lens_dim))),
+                tiny_skia::GradientStop::new(1.0, Color::TRANSPARENT),
+            ],
+            tiny_skia::SpreadMode::Pad,
+            Transform::identity(),
+        ) {
+            if let Some(glow_path) = circle_path(px, py, 34.0) {
+                let mut paint = Paint::default();
+                paint.shader = grad;
+                paint.anti_alias = true;
+                self.pixmap.fill_path(&glow_path, &paint, FillRule::Winding, Transform::identity(), None);
+            }
         }
 
         // Click ripples
@@ -254,8 +268,6 @@ impl Renderer {
 
         // Main pointer transform (origin at tip = HALF, HALF + silky live-wallpaper idle float)
         let shadow_y = if phys.is_down { 2.5 } else { 6.0 };
-        let px = HALF + phys.float_x;
-        let py = HALF + phys.float_y;
         let main_xf = Transform::identity()
             .pre_translate(px, py)
             .pre_rotate(phys.lean_deg)

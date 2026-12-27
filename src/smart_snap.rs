@@ -165,6 +165,7 @@ impl SmartSnap {
                     let found = uia.as_ref().and_then(|u| {
                         let el = u.ElementFromPoint(pt).ok()?;
                         let ctype = el.CurrentControlType().ok()?;
+                        #[allow(non_upper_case_globals)]
                         let interactive = matches!(
                             ctype,
                             UIA_ButtonControlTypeId
@@ -226,6 +227,7 @@ impl SmartSnap {
         &mut self,
         active: bool,
         mode: SnapMode,
+        snap_opacity: f32,
         theme: &Theme,
         cursor_x: f32,
         cursor_y: f32,
@@ -288,24 +290,30 @@ impl SmartSnap {
 
         self.pixmap.fill(Color::TRANSPARENT);
         if let Some(p) = round_rect(ox, oy, self.cur_w.min(MAX_W as f32 - 8.0), self.cur_h.min(MAX_H as f32 - 8.0), 12.0) {
+            let op = snap_opacity.clamp(0.15, 1.0);
+            // Clean luminous glass tint (never muddy dark!)
             let fill_alpha = match mode {
-                SnapMode::Halo => 0.11 * self.alpha,
-                SnapMode::FocusLens => 0.24 * self.alpha,
+                SnapMode::Halo => 0.14 * self.alpha * op,
+                SnapMode::FocusLens => 0.22 * self.alpha * op,
             };
             let stroke_alpha = match mode {
-                SnapMode::Halo => 0.85 * self.alpha,
-                SnapMode::FocusLens => 0.42 * self.alpha,
+                SnapMode::Halo => 0.90 * self.alpha * op,
+                SnapMode::FocusLens => 0.60 * self.alpha * op,
             };
-            let accent = theme.accent;
+            let tint = if mode == SnapMode::FocusLens {
+                Rgba::new(235, 242, 255, 255)
+            } else {
+                theme.accent
+            };
             let mut fp = Paint::default();
-            fp.set_color(Color::from_rgba8(accent.r, accent.g, accent.b, (fill_alpha * 255.0) as u8));
+            fp.set_color(Color::from_rgba8(tint.r, tint.g, tint.b, (fill_alpha * 255.0) as u8));
             fp.anti_alias = true;
             self.pixmap.fill_path(&p, &fp, FillRule::Winding, Transform::identity(), None);
 
             let stroke_col = if mode == SnapMode::FocusLens {
                 Rgba::new(255, 255, 255, 255).with_alpha(stroke_alpha)
             } else {
-                accent.with_alpha(stroke_alpha)
+                theme.accent.with_alpha(stroke_alpha)
             };
             let mut sp = Paint::default();
             sp.set_color(Color::from_rgba8(stroke_col.r, stroke_col.g, stroke_col.b, stroke_col.a));
