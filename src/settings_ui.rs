@@ -28,6 +28,7 @@ use crate::config::{
 };
 use crate::persistence::{self, CustomCursor};
 use crate::physics::CursorPhysics;
+use crate::pixel_morph;
 use crate::safety;
 use crate::updater::{self, UpdateStatus, APP_VERSION};
 
@@ -422,7 +423,7 @@ fn draw_hero_cursor(
                     pb.cubic_to(12.0, 71.0, -1.0, 33.0, 0.0, 2.0);
                     pb.close();
                 }
-                CursorShape::Pixel => {
+                CursorShape::Pixel | CursorShape::PixelMorph => {
                     let pts = [
                         (0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (20.0, 10.0),
                         (20.0, 20.0), (30.0, 20.0), (30.0, 30.0), (40.0, 30.0),
@@ -620,6 +621,32 @@ fn draw_shelf_icon(pm: &mut Pixmap, shape: CursorShape, cx: f32, cy: f32, col: R
                 pm.fill_path(&d, &paint, FillRule::Winding, xf, None);
             }
         }
+        CursorShape::PixelMorph => {
+            // Crisp pixel arrow silhouette + bright expanding pixel squares (morphing motif!)
+            let pts = [
+                (9.0, 6.0), (13.0, 6.0), (13.0, 10.0), (17.0, 10.0), (17.0, 14.0),
+                (21.0, 14.0), (21.0, 18.0), (25.0, 18.0), (25.0, 22.0), (29.0, 22.0),
+                (29.0, 26.0), (21.0, 26.0), (21.0, 30.0), (24.0, 30.0), (24.0, 37.0),
+                (19.0, 37.0), (19.0, 31.0), (15.0, 31.0), (15.0, 27.0), (13.0, 27.0),
+                (13.0, 31.0), (9.0, 31.0),
+            ];
+            let mut pb = PathBuilder::new();
+            pb.move_to(pts[0].0, pts[0].1);
+            for &(px, py) in &pts[1..] {
+                pb.line_to(px, py);
+            }
+            pb.close();
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &paint, FillRule::Winding, xf, None);
+            }
+            // Detached pixel blocks showing pixel-by-pixel build/stretch
+            for &(bx, by, bs) in &[(31.0, 10.0, 3.8), (34.0, 16.0, 3.2), (28.0, 32.0, 3.6), (34.0, 28.0, 2.8)] {
+                if let Some(rect) = tiny_skia::Rect::from_xywh(bx, by, bs, bs) {
+                    let bp = PathBuilder::from_rect(rect);
+                    pm.fill_path(&bp, &paint, FillRule::Winding, xf, None);
+                }
+            }
+        }
         CursorShape::Pixel | CursorShape::Custom => {
             let pts = [
                 (10.0, 6.0), (13.0, 6.0), (13.0, 9.0), (16.0, 9.0), (16.0, 12.0),
@@ -736,10 +763,10 @@ fn keycap_rect(i: usize) -> RectF {
     RectF::new(x, 140.0, widths[i], 82.0)
 }
 
-// Look Deck
+// Look Deck (9 silhouettes evenly spaced across a single baseline row)
 fn shelf_rect(i: usize) -> RectF {
-    let pad = 40.0;
-    let cw = (UI_W as f32 - pad * 2.0) / 8.0; // 110
+    let pad = 32.0;
+    let cw = (UI_W as f32 - pad * 2.0) / 9.0;
     RectF::new(pad + i as f32 * cw, 434.0, cw, 92.0)
 }
 fn theme_swatch_rect(i: usize) -> RectF {
@@ -812,6 +839,7 @@ pub struct SettingsUi {
     hovering_stage: bool,
     live_phys: CursorPhysics,
     live_click_pt: (f32, f32),
+    preview_morph_idx: usize,
     keycap_flash: Option<(usize, f32)>,
     dragging: Option<usize>, // 0=size ruler, 1..=6=vertical faders
     anim_t: f32,
@@ -973,6 +1001,7 @@ impl SettingsUi {
             hovering_stage: false,
             live_phys: CursorPhysics::new(610.0, 132.0),
             live_click_pt: (610.0, 132.0),
+            preview_morph_idx: 0,
             keycap_flash: None,
             dragging: None,
             anim_t: 0.0,
@@ -1250,6 +1279,9 @@ impl SettingsUi {
                     // Interactive click ripple/particles on Stage (uses real CursorPhysics!)
                     if self.tab != Tab::System && STAGE_INTERACT.contains(x, y) {
                         self.live_click_pt = (x, y);
+                        if cfg.shape == CursorShape::PixelMorph {
+                            self.preview_morph_idx = (self.preview_morph_idx + 1) % 4;
+                        }
                         self.live_phys.trigger_click(false, cfg);
                         continue;
                     }
@@ -1259,6 +1291,9 @@ impl SettingsUi {
                             for (i, s) in CursorShape::ALL.iter().enumerate() {
                                 if shelf_rect(i).contains(x, y) {
                                     cfg.shape = *s;
+                                    if *s == CursorShape::PixelMorph {
+                                        self.compare_on = false;
+                                    }
                                     action = UiAction::Changed;
                                 }
                             }
@@ -1462,10 +1497,17 @@ impl SettingsUi {
         }
 
         if self.hovering_stage && self.tab != Tab::System {
-            let state = if cfg.enabled {
-                CursorState::Arrow
-            } else {
+            let state = if !cfg.enabled {
                 CursorState::Wait
+            } else if cfg.shape == CursorShape::PixelMorph {
+                match self.preview_morph_idx {
+                    1 => CursorState::ResizeH,
+                    2 => CursorState::IBeam,
+                    3 => CursorState::ResizeV,
+                    _ => CursorState::Arrow,
+                }
+            } else {
+                CursorState::Arrow
             };
             self.live_phys.update(self.hover_x, self.hover_y, state, cfg, dt);
         }
@@ -1619,20 +1661,42 @@ impl SettingsUi {
                 }
             }
 
-            // Live hero cursor driven by REAL CursorPhysics (Natural / Gentle lean / Glider!)
+            // Live hero cursor driven by REAL CursorPhysics (or Pixel Morph animated grid!)
             let draw_x = self.live_phys.cur_x + self.live_phys.float_x;
             let draw_y = self.live_phys.cur_y + self.live_phys.float_y;
-            draw_hero_cursor(
-                &mut self.pixmap,
-                cfg.shape,
-                draw_x,
-                draw_y,
-                psc,
-                self.live_phys.lean_deg,
-                STAGE_WHITE,
-            );
+            if cfg.shape == CursorShape::PixelMorph {
+                let xf = Transform::identity()
+                    .pre_translate(draw_x, draw_y)
+                    .pre_rotate(self.live_phys.lean_deg);
+                pixel_morph::render_pixel_morph(
+                    &mut self.pixmap,
+                    self.live_phys.prev_state,
+                    self.live_phys.active_state,
+                    self.live_phys.morph_t,
+                    self.anim_t,
+                    4.2 * (cfg.size_scale / 1.15).clamp(0.75, 1.45),
+                    STAGE_WHITE,
+                    Rgba::new(20, 24, 32, 255),
+                    accent,
+                    1.0,
+                    xf,
+                );
+            } else {
+                draw_hero_cursor(
+                    &mut self.pixmap,
+                    cfg.shape,
+                    draw_x,
+                    draw_y,
+                    psc,
+                    self.live_phys.lean_deg,
+                    STAGE_WHITE,
+                );
+            }
         } else {
             match self.tab {
+                Tab::Look if cfg.shape == CursorShape::PixelMorph && !self.compare_on => {
+                    self.draw_stage_pixel_morph(cfg, accent)
+                }
                 Tab::Look if self.compare_on => self.draw_stage_compare(cfg, accent),
                 Tab::Look => self.draw_stage_look(cfg, accent),
                 Tab::Feel => self.draw_stage_feel(cfg, accent),
@@ -1898,7 +1962,19 @@ impl SettingsUi {
         }
 
         // Compare Mode diagram labels (Windows vs Smooth Cursor)
-        if !self.hovering_stage && self.tab == Tab::Look && self.compare_on {
+        if !self.hovering_stage && self.tab == Tab::Look && cfg.shape == CursorShape::PixelMorph && !self.compare_on {
+            let phase = (self.anim_t / 1.55) as usize % 4;
+            let lbls = ["Arrow", "Stretch H (Resize)", "Text I-Beam (Shrink)", "Stretch V (Resize)"];
+            for (i, lbl) in lbls.iter().enumerate() {
+                txt(
+                    self.f_tiny,
+                    if i == phase { rgb_to_bgr(accent) } else { rgb_to_bgr(STAGE_MUTED) },
+                    lbl,
+                    RectF::new(220.0 + i as f32 * 136.0, 276.0, 128.0, 20.0),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+            }
+        } else if !self.hovering_stage && self.tab == Tab::Look && self.compare_on {
             txt(
                 self.f_tiny,
                 rgb_to_bgr(Rgba::new(142, 148, 160, 255)),
@@ -2133,6 +2209,55 @@ impl SettingsUi {
         let hdc = GetDC(self.hwnd);
         let _ = BitBlt(hdc, 0, 0, UI_W, UI_H, mdc, 0, 0, SRCCOPY);
         let _ = ReleaseDC(self.hwnd, hdc);
+    }
+
+    /// Dedicated Pixel Morph demo showcase on the Stage cycling Arrow -> ResizeH -> IBeam -> ResizeV.
+    fn draw_stage_pixel_morph(&mut self, cfg: &AppSettings, accent: Rgba) {
+        let cycle = [
+            CursorState::Arrow,
+            CursorState::ResizeH,
+            CursorState::IBeam,
+            CursorState::ResizeV,
+        ];
+        let seg_dur = 1.55;
+        let idx = ((self.anim_t / seg_dur) as usize) % 4;
+        let prev = cycle[(idx + 3) % 4];
+        let next = cycle[idx];
+        let local_t = ((self.anim_t % seg_dur) / 0.58).clamp(0.0, 1.0);
+
+        // Subtle pixel grid backdrop
+        for gx in 0..17 {
+            for gy in 0..7 {
+                fill_circle(
+                    &mut self.pixmap,
+                    224.0 + gx as f32 * 32.0,
+                    82.0 + gy as f32 * 30.0,
+                    1.0,
+                    STAGE_WHITE.with_alpha(0.08),
+                );
+            }
+        }
+        // Highlighted center frame
+        let card = RectF::new(380.0, 96.0, 200.0, 158.0);
+        stroke_rr(&mut self.pixmap, card, 14.0, accent.with_alpha(0.28), 1.2);
+
+        let ox = if next == CursorState::Arrow && local_t > 0.5 { 456.0 } else { 480.0 };
+        let oy = if next == CursorState::Arrow && local_t > 0.5 { 130.0 } else { 174.0 };
+        let xf = Transform::identity().pre_translate(ox, oy);
+        let px = 6.8 * (cfg.size_scale / 1.15).clamp(0.75, 1.3);
+        pixel_morph::render_pixel_morph(
+            &mut self.pixmap,
+            prev,
+            next,
+            local_t,
+            self.anim_t,
+            px,
+            STAGE_WHITE,
+            Rgba::new(18, 22, 30, 255),
+            accent,
+            1.0,
+            xf,
+        );
     }
 
     fn draw_stage_compare(&mut self, cfg: &AppSettings, accent: Rgba) {
@@ -2538,7 +2663,7 @@ impl SettingsUi {
         pal: StudioPalette,
         accent: Rgba,
     ) {
-        // 8 large 44px silhouettes on a shared baseline (NO boxes!)
+        // 9 large 44px silhouettes on a shared baseline (NO boxes!)
         for (i, s) in CursorShape::ALL.iter().enumerate() {
             let r = shelf_rect(i);
             let active = cfg.shape == *s;

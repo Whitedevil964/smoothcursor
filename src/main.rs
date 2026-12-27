@@ -3,6 +3,7 @@
 mod config;
 mod persistence;
 mod physics;
+mod pixel_morph;
 mod renderer;
 mod safety;
 mod settings_ui;
@@ -34,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LoadCursorW, PeekMessageW, RegisterClassW, RegisterWindowMessageW, SetSystemCursor,
     SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow,
     CURSORINFO, HWND_TOPMOST,
-    IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_SIZEWE, IDC_WAIT, MSG, OCR_APPSTARTING, OCR_HAND,
+    IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, IDC_WAIT, MSG, OCR_APPSTARTING, OCR_HAND,
     OCR_IBEAM, OCR_NORMAL, OCR_SIZENESW, OCR_SIZENS, OCR_SIZENWSE, OCR_SIZEWE, OCR_WAIT,
     PM_REMOVE, SPIF_SENDCHANGE, SPI_SETCURSORS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
     SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_DESTROY, WM_HOTKEY, WM_LBUTTONDBLCLK,
@@ -109,12 +110,26 @@ unsafe extern "system" fn console_ctrl_handler(_ctrl_type: u32) -> windows::Win3
     windows::Win32::Foundation::BOOL(0)
 }
 
-unsafe fn query_state_handles() -> (usize, usize, usize, usize) {
-    let h_hand = LoadCursorW(None, IDC_HAND).unwrap_or_default().0 as usize;
-    let h_ibeam = LoadCursorW(None, IDC_IBEAM).unwrap_or_default().0 as usize;
-    let h_wait = LoadCursorW(None, IDC_WAIT).unwrap_or_default().0 as usize;
-    let h_sizewe = LoadCursorW(None, IDC_SIZEWE).unwrap_or_default().0 as usize;
-    (h_hand, h_ibeam, h_wait, h_sizewe)
+struct CursorHandles {
+    hand: usize,
+    ibeam: usize,
+    wait: usize,
+    sizewe: usize,
+    sizens: usize,
+    sizenwse: usize,
+    sizenesw: usize,
+}
+
+unsafe fn query_state_handles() -> CursorHandles {
+    CursorHandles {
+        hand: LoadCursorW(None, IDC_HAND).unwrap_or_default().0 as usize,
+        ibeam: LoadCursorW(None, IDC_IBEAM).unwrap_or_default().0 as usize,
+        wait: LoadCursorW(None, IDC_WAIT).unwrap_or_default().0 as usize,
+        sizewe: LoadCursorW(None, IDC_SIZEWE).unwrap_or_default().0 as usize,
+        sizens: LoadCursorW(None, IDC_SIZENS).unwrap_or_default().0 as usize,
+        sizenwse: LoadCursorW(None, IDC_SIZENWSE).unwrap_or_default().0 as usize,
+        sizenesw: LoadCursorW(None, IDC_SIZENESW).unwrap_or_default().0 as usize,
+    }
 }
 
 unsafe extern "system" fn wnd_proc(
@@ -144,29 +159,33 @@ unsafe extern "system" fn wnd_proc(
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
-unsafe fn detect_cursor_state(
-    h_hand: usize,
-    h_ibeam: usize,
-    h_wait: usize,
-    h_sizewe: usize,
-) -> CursorState {
+unsafe fn detect_cursor_state(h: &CursorHandles) -> CursorState {
     let mut ci = CURSORINFO {
         cbSize: std::mem::size_of::<CURSORINFO>() as u32,
         ..Default::default()
     };
     if GetCursorInfo(&mut ci).is_ok() {
-        let h = ci.hCursor.0 as usize;
-        if h == h_hand {
+        let cur = ci.hCursor.0 as usize;
+        if cur == h.hand {
             return CursorState::Hand;
         }
-        if h == h_ibeam {
+        if cur == h.ibeam {
             return CursorState::IBeam;
         }
-        if h == h_wait {
+        if cur == h.wait {
             return CursorState::Wait;
         }
-        if h == h_sizewe {
+        if cur == h.sizewe {
             return CursorState::ResizeH;
+        }
+        if cur == h.sizens {
+            return CursorState::ResizeV;
+        }
+        if cur == h.sizenwse {
+            return CursorState::ResizeNWSE;
+        }
+        if cur == h.sizenesw {
+            return CursorState::ResizeNESW;
         }
     }
     CursorState::Arrow
@@ -176,7 +195,7 @@ unsafe fn sync_native_visibility(
     hinstance: HINSTANCE,
     want_hidden: bool,
     currently_hidden: &mut bool,
-    handles: &mut (usize, usize, usize, usize),
+    handles: &mut CursorHandles,
 ) {
     if want_hidden && !*currently_hidden {
         hide_native_cursors(hinstance);
@@ -516,7 +535,7 @@ fn main() {
             prev_l = cur_l;
             prev_r = cur_r;
 
-            let state = detect_cursor_state(handles.0, handles.1, handles.2, handles.3);
+            let state = detect_cursor_state(&handles);
             phys.update(pt.x as f32, pt.y as f32, state, &cfg, dt);
 
             let th = &themes[cfg.theme_idx];

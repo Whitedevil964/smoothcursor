@@ -59,6 +59,9 @@ pub struct CursorPhysics {
     pub is_down: bool,
     pub find_pulse: f32,
     pub find_radius: f32,
+    pub prev_state: CursorState,
+    pub active_state: CursorState,
+    pub morph_t: f32,
     shake_last_sign: f32,
     shake_flips: u32,
     shake_timer: f32,
@@ -93,6 +96,9 @@ impl CursorPhysics {
             is_down: false,
             find_pulse: 0.0,
             find_radius: 0.0,
+            prev_state: CursorState::Arrow,
+            active_state: CursorState::Arrow,
+            morph_t: 1.0,
             shake_last_sign: 0.0,
             shake_flips: 0,
             shake_timer: 0.0,
@@ -157,6 +163,16 @@ impl CursorPhysics {
     pub fn update(&mut self, target_x: f32, target_y: f32, state: CursorState, cfg: &AppSettings, dt: f32) {
         let dt = dt.clamp(0.001, 0.033);
         self.time += dt;
+
+        // Track state transitions for pixel-by-pixel morphing (Arrow <-> Resize* <-> IBeam <-> Hand)
+        if state != self.active_state {
+            self.prev_state = self.active_state;
+            self.active_state = state;
+            self.morph_t = 0.0;
+        }
+        if self.morph_t < 1.0 {
+            self.morph_t = (self.morph_t + dt * 3.8).min(1.0);
+        }
 
         // ZERO-LATENCY tip tracking: exact sync with Windows hover highlights
         let dx = target_x - self.cur_x;
@@ -381,6 +397,15 @@ impl CursorPhysics {
             || !self.ghosts.is_empty()
             || !self.trail.is_empty()
             || self.find_pulse > 0.01
+            || self.morph_t < 0.99
+            || matches!(
+                self.active_state,
+                CursorState::IBeam
+                    | CursorState::ResizeH
+                    | CursorState::ResizeV
+                    | CursorState::ResizeNWSE
+                    | CursorState::ResizeNESW
+            )
             || self.is_down
     }
 }

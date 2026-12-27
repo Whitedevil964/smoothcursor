@@ -8,11 +8,12 @@ pub enum CursorShape {
     Ring,
     Cross,
     Pixel,
+    PixelMorph,
     Custom, // User-supplied PNG from cursors/ folder!
 }
 
 impl CursorShape {
-    pub const ALL: [CursorShape; 8] = [
+    pub const ALL: [CursorShape; 9] = [
         Self::Classic,
         Self::Soft,
         Self::Jet,
@@ -21,6 +22,7 @@ impl CursorShape {
         Self::Ring,
         Self::Cross,
         Self::Pixel,
+        Self::PixelMorph,
     ];
 
     pub fn next(self) -> Self {
@@ -32,7 +34,8 @@ impl CursorShape {
             Self::Drop => Self::Ring,
             Self::Ring => Self::Cross,
             Self::Cross => Self::Pixel,
-            Self::Pixel => Self::Classic,
+            Self::Pixel => Self::PixelMorph,
+            Self::PixelMorph => Self::Classic,
             Self::Custom => Self::Classic,
         }
     }
@@ -47,6 +50,7 @@ impl CursorShape {
             Self::Ring => "ring",
             Self::Cross => "cross",
             Self::Pixel => "pixel",
+            Self::PixelMorph => "pixel_morph",
             Self::Custom => "custom",
         }
     }
@@ -60,6 +64,7 @@ impl CursorShape {
             "ring" => Self::Ring,
             "cross" | "crosshair" => Self::Cross,
             "pixel" => Self::Pixel,
+            "pixel_morph" | "pixelmorph" | "morph" => Self::PixelMorph,
             "custom" => Self::Custom,
             _ => Self::Classic,
         }
@@ -75,6 +80,7 @@ impl CursorShape {
             Self::Ring => "Zen Ring",
             Self::Cross => "Crosshair Pro",
             Self::Pixel => "Retro Pixel",
+            Self::PixelMorph => "Pixel Morph",
             Self::Custom => "Custom PNG",
         }
     }
@@ -181,6 +187,9 @@ pub enum CursorState {
     IBeam,
     Wait,
     ResizeH,
+    ResizeV,
+    ResizeNWSE,
+    ResizeNESW,
 }
 
 #[derive(Clone, Copy, Debug)]

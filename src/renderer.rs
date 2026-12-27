@@ -5,6 +5,7 @@ use tiny_skia::{
 
 use crate::config::{AppSettings, CursorShape, CursorState, ParticleStyle, Rgba, Theme, TrailStyle};
 use crate::physics::CursorPhysics;
+use crate::pixel_morph;
 
 pub const SURFACE_SIZE: u32 = 280;
 pub const HALF: f32 = SURFACE_SIZE as f32 / 2.0;
@@ -338,10 +339,26 @@ impl Renderer {
         let mut shadow_paint = Paint::default();
         shadow_paint.set_color(Color::from_rgba8(0, 0, 0, (95.0 * dim) as u8));
         shadow_paint.anti_alias = true;
-        self.draw_silhouette(shape, state, &shadow_paint, shadow_xf);
+        if shape != CursorShape::PixelMorph {
+            self.draw_silhouette(shape, state, &shadow_paint, shadow_xf);
+        }
 
-        // Draw active state pointer (or user's custom PNG cursor!)
-        if shape == CursorShape::Custom && state == CursorState::Arrow {
+        // Draw active state pointer (or Pixel Morph animated grid / user's custom PNG cursor!)
+        if shape == CursorShape::PixelMorph {
+            pixel_morph::render_pixel_morph(
+                &mut self.pixmap,
+                phys.prev_state,
+                state,
+                phys.morph_t,
+                phys.time,
+                2.55,
+                theme.stroke,
+                theme.fill,
+                theme.accent,
+                dim,
+                main_xf,
+            );
+        } else if shape == CursorShape::Custom && state == CursorState::Arrow {
             if let Some(custom_pm) = custom_pixmap {
                 let target_size = 32.0;
                 let sc = target_size / (custom_pm.width().max(custom_pm.height()).max(1) as f32);
@@ -449,7 +466,17 @@ impl Renderer {
                     self.pixmap.stroke_path(&arc, &accent_paint, &s, spin_xf, None);
                 }
             }
-            CursorState::ResizeH => {
+            CursorState::ResizeH
+            | CursorState::ResizeV
+            | CursorState::ResizeNWSE
+            | CursorState::ResizeNESW => {
+                let rot = match state {
+                    CursorState::ResizeV => 90.0,
+                    CursorState::ResizeNWSE => 45.0,
+                    CursorState::ResizeNESW => -45.0,
+                    _ => 0.0,
+                };
+                let rxf = xf.pre_rotate(rot);
                 let mut pb = PathBuilder::new();
                 pb.move_to(-12.0, 0.0);
                 pb.line_to(12.0, 0.0);
@@ -461,8 +488,8 @@ impl Renderer {
                 pb.line_to(7.0, 5.0);
                 if let Some(p) = pb.finish() {
                     let s = Stroke { width: 2.6, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
-                    self.pixmap.stroke_path(&p, &stroke_paint, &s, xf, None);
-                    self.pixmap.stroke_path(&p, &accent_paint, &Stroke { width: 1.5, ..s }, xf, None);
+                    self.pixmap.stroke_path(&p, &stroke_paint, &s, rxf, None);
+                    self.pixmap.stroke_path(&p, &accent_paint, &Stroke { width: 1.5, ..s }, rxf, None);
                 }
             }
             CursorState::Arrow => match shape {
@@ -522,7 +549,7 @@ fn shape_path(shape: CursorShape) -> Option<Path> {
         CursorShape::Soft => build_soft_arrow(),
         CursorShape::Jet => build_jet_arrow(),
         CursorShape::Drop => build_drop_shape(),
-        CursorShape::Pixel => build_pixel_arrow(),
+        CursorShape::Pixel | CursorShape::PixelMorph => build_pixel_arrow(),
         CursorShape::Ring | CursorShape::Cross | CursorShape::Custom => build_classic_arrow(),
     }
 }
