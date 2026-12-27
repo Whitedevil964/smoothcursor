@@ -23,8 +23,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_NCLBUTTONDOWN, WM_PAINT, WM_SETICON, WNDCLASSW, WS_EX_LAYERED, WS_POPUP,
 };
 
-use crate::config::{AppSettings, CursorShape, ParticleStyle, Rgba, SnapMode, Theme, TrailStyle};
+use crate::config::{
+    AppSettings, CursorShape, CursorState, ParticleStyle, Rgba, SnapMode, Theme, TrailStyle,
+};
 use crate::persistence::{self, CustomCursor};
+use crate::physics::CursorPhysics;
 use crate::safety;
 use crate::updater::{self, UpdateStatus, APP_VERSION};
 
@@ -788,12 +791,6 @@ fn sys_btn_rect(i: usize) -> RectF {
     RectF::new(x, 492.0, widths[i], 38.0)
 }
 
-struct LiveRipple {
-    x: f32,
-    y: f32,
-    age: f32,
-}
-
 pub struct SettingsUi {
     pub hwnd: HWND,
     pub visible: bool,
@@ -801,11 +798,8 @@ pub struct SettingsUi {
     hover_x: f32,
     hover_y: f32,
     hovering_stage: bool,
-    live_x: f32,
-    live_y: f32,
-    live_angle: f32,
-    live_trail: Vec<(f32, f32, f32)>,
-    live_ripples: Vec<LiveRipple>,
+    live_phys: CursorPhysics,
+    live_click_pt: (f32, f32),
     keycap_flash: Option<(usize, f32)>,
     dragging: Option<usize>, // 0=size ruler, 1..=6=vertical faders
     anim_t: f32,
@@ -963,11 +957,8 @@ impl SettingsUi {
             hover_x: -100.0,
             hover_y: -100.0,
             hovering_stage: false,
-            live_x: 610.0,
-            live_y: 132.0,
-            live_angle: 46.0,
-            live_trail: Vec::new(),
-            live_ripples: Vec::new(),
+            live_phys: CursorPhysics::new(610.0, 132.0),
+            live_click_pt: (610.0, 132.0),
             keycap_flash: None,
             dragging: None,
             anim_t: 0.0,
@@ -1074,9 +1065,8 @@ impl SettingsUi {
                         && STAGE_INTERACT.contains(x, y)
                         && !TAB_PILL_RECT.contains(x, y);
                     if on_stage && !self.hovering_stage {
-                        self.live_x = x;
-                        self.live_y = y;
-                        self.live_trail.clear();
+                        self.live_phys = CursorPhysics::new(x, y);
+                        self.live_click_pt = (x, y);
                     }
                     self.hovering_stage = on_stage;
                     dirty = true;
@@ -1094,6 +1084,9 @@ impl SettingsUi {
                 }
                 WM_LBUTTONUP => {
                     self.dragging = None;
+                    if self.hovering_stage {
+                        self.live_phys.trigger_release(cfg);
+                    }
                 }
                 WM_LBUTTONDOWN => {
                     dirty = true;
@@ -1147,9 +1140,10 @@ impl SettingsUi {
                         continue;
                     }
 
-                    // Interactive click ripple on Stage
+                    // Interactive click ripple/particles on Stage (uses real CursorPhysics!)
                     if self.tab != Tab::System && STAGE_INTERACT.contains(x, y) {
-                        self.live_ripples.push(LiveRipple { x, y, age: 0.0 });
+                        self.live_click_pt = (x, y);
+                        self.live_phys.trigger_click(false, cfg);
                         continue;
                     }
 
@@ -1354,33 +1348,14 @@ impl SettingsUi {
                 self.keycap_flash = None;
             }
         }
-        for r in &mut self.live_ripples {
-            r.age += dt;
-        }
-        self.live_ripples.retain(|r| r.age < 0.6);
 
         if self.hovering_stage && self.tab != Tab::System {
-            let stiffness = if cfg.enabled {
-                (0.14 * cfg.response_speed).clamp(0.06, 0.45)
+            let state = if cfg.enabled {
+                CursorState::Arrow
             } else {
-                1.0
+                CursorState::Wait
             };
-            let dx = self.hover_x - self.live_x;
-            let dy = self.hover_y - self.live_y;
-            self.live_x += dx * stiffness;
-            self.live_y += dy * stiffness;
-            if dx * dx + dy * dy > 1.0 {
-                let target_a = dy.atan2(dx).to_degrees() + 46.0;
-                let mut diff = target_a - self.live_angle;
-                while diff > 180.0 { diff -= 360.0; }
-                while diff < -180.0 { diff += 360.0; }
-                self.live_angle += diff * 0.22;
-            }
-            self.live_trail.push((self.live_x, self.live_y, self.live_angle));
-            let max_len = (12.0 + cfg.trail_length * 26.0) as usize;
-            while self.live_trail.len() > max_len {
-                self.live_trail.remove(0);
-            }
+            self.live_phys.update(self.hover_x, self.hover_y, state, cfg, dt);
         }
     }
 
@@ -1417,68 +1392,131 @@ impl SettingsUi {
 
         // Stage Hero Visual
         if self.hovering_stage && self.tab != Tab::System {
-            // Live interactive preview ("Move here to try it")
-            if self.live_trail.len() > 1 && cfg.motion_blur {
-                let mut pb = PathBuilder::new();
-                pb.move_to(self.live_trail[0].0, self.live_trail[0].1);
-                for &(px, py, _) in &self.live_trail[1..] {
-                    pb.line_to(px, py);
-                }
-                if let Some(p) = pb.finish() {
-                    let mut gp = Paint::default();
-                    gp.set_color(Color::from_rgba8(accent.r, accent.g, accent.b, 200));
-                    gp.anti_alias = true;
-                    self.pixmap.stroke_path(
-                        &p,
-                        &gp,
-                        &Stroke {
-                            width: 2.3,
-                            line_cap: LineCap::Round,
-                            line_join: LineJoin::Round,
-                            ..Stroke::default()
-                        },
-                        Transform::identity(),
-                        None,
-                    );
+            let psc = (self.live_phys.scale / 1.2).clamp(0.55, 1.55);
+
+            // Live trail matching user's exact Trail Style & Length!
+            if cfg.motion_blur && self.live_phys.trail.len() > 1 {
+                match cfg.trail_style {
+                    TrailStyle::Dots => {
+                        for (idx, tp) in self.live_phys.trail.iter().enumerate() {
+                            if idx % 2 != 0 {
+                                continue;
+                            }
+                            let a = tp.life.clamp(0.0, 1.0);
+                            fill_circle(
+                                &mut self.pixmap,
+                                tp.world_x,
+                                tp.world_y,
+                                1.5 + a * 3.5,
+                                accent.with_alpha(a * 0.85),
+                            );
+                        }
+                    }
+                    TrailStyle::Ribbon => {
+                        let pts: Vec<_> = self.live_phys.trail.iter().collect();
+                        for w in pts.windows(2) {
+                            let a = w[1].life.clamp(0.0, 1.0);
+                            draw_line(
+                                &mut self.pixmap,
+                                w[0].world_x,
+                                w[0].world_y,
+                                w[1].world_x,
+                                w[1].world_y,
+                                accent.with_alpha(a * 0.34),
+                                2.0 + a * 12.0,
+                            );
+                            draw_line(
+                                &mut self.pixmap,
+                                w[0].world_x,
+                                w[0].world_y,
+                                w[1].world_x,
+                                w[1].world_y,
+                                accent.with_alpha(a * 0.9),
+                                1.0 + a * 2.2,
+                            );
+                        }
+                    }
+                    TrailStyle::Contrail => {
+                        let pts: Vec<_> = self.live_phys.trail.iter().collect();
+                        for w in pts.windows(2) {
+                            let a = w[1].life.clamp(0.0, 1.0);
+                            draw_line(
+                                &mut self.pixmap,
+                                w[0].world_x,
+                                w[0].world_y,
+                                w[1].world_x,
+                                w[1].world_y,
+                                accent.with_alpha(a * 0.85),
+                                1.2 + a * 2.6,
+                            );
+                        }
+                    }
+                    TrailStyle::Ghosts => {}
                 }
             }
-            let n = self.live_trail.len();
-            if n > 2 {
-                let step = (n / 7).max(1);
-                for i in (1..=7).rev() {
-                    let idx = n.saturating_sub(1 + i * step);
-                    let (gx, gy, ga) = self.live_trail[idx];
-                    let alpha = (0.45 - i as f32 * 0.055).max(0.05);
-                    draw_hero_cursor(
-                        &mut self.pixmap,
-                        cfg.shape,
-                        gx,
-                        gy,
-                        (cfg.size_scale / 1.2) * 0.92,
-                        ga,
-                        STAGE_WHITE.with_alpha(alpha),
-                    );
+
+            // Live motion-blur ghosts matching exact lean/glider angle!
+            if cfg.motion_blur {
+                for g in &self.live_phys.ghosts {
+                    let a = (g.life * 0.55).clamp(0.0, 0.42);
+                    if a > 0.02 {
+                        draw_hero_cursor(
+                            &mut self.pixmap,
+                            cfg.shape,
+                            g.world_x,
+                            g.world_y,
+                            (g.scale / 1.2).clamp(0.55, 1.55),
+                            g.angle_deg,
+                            STAGE_WHITE.with_alpha(a),
+                        );
+                    }
                 }
             }
-            for r in &self.live_ripples {
-                let t = (r.age / 0.55).clamp(0.0, 1.0);
-                let ease = 1.0 - (1.0 - t).powi(3);
+
+            // Live click ripples
+            for rp in &self.live_phys.ripples {
+                let a = rp.life.clamp(0.0, 1.0);
                 stroke_circle(
                     &mut self.pixmap,
-                    r.x,
-                    r.y,
-                    8.0 + ease * 44.0,
-                    accent.with_alpha((1.0 - t) * 0.85),
-                    1.5,
+                    self.live_click_pt.0,
+                    self.live_click_pt.1,
+                    rp.r,
+                    accent.with_alpha(a * 0.85),
+                    1.6,
                 );
             }
+
+            // Live click particles (Sparks / Stars / Confetti)
+            for sp in &self.live_phys.sparks {
+                let a = sp.life.clamp(0.0, 1.0);
+                let px = self.live_click_pt.0 + sp.ox;
+                let py = self.live_click_pt.1 + sp.oy;
+                let col = if sp.is_secondary { STAGE_WHITE } else { accent }.with_alpha(a);
+                match cfg.particle_style {
+                    ParticleStyle::Stars => {
+                        let r = 3.2 * a + 1.2;
+                        draw_line(&mut self.pixmap, px - r, py, px + r, py, col, 1.5);
+                        draw_line(&mut self.pixmap, px, py - r, px, py + r, col, 1.5);
+                    }
+                    ParticleStyle::Confetti => {
+                        fill_rr(&mut self.pixmap, RectF::new(px - 2.6, py - 1.6, 5.2, 3.2), 1.0, col);
+                    }
+                    _ => {
+                        fill_circle(&mut self.pixmap, px, py, 2.2 * a + 0.8, col);
+                    }
+                }
+            }
+
+            // Live hero cursor driven by REAL CursorPhysics (Natural / Gentle lean / Glider!)
+            let draw_x = self.live_phys.cur_x + self.live_phys.float_x;
+            let draw_y = self.live_phys.cur_y + self.live_phys.float_y;
             draw_hero_cursor(
                 &mut self.pixmap,
                 cfg.shape,
-                self.live_x,
-                self.live_y,
-                (cfg.size_scale / 1.2) * 0.92,
-                self.live_angle,
+                draw_x,
+                draw_y,
+                psc,
+                self.live_phys.lean_deg,
                 STAGE_WHITE,
             );
         } else {

@@ -467,7 +467,7 @@ fn main() {
             let _ = ShowWindow(hwnd, if active { SW_SHOWNOACTIVATE } else { SW_HIDE });
 
             let ui_elapsed = last_ui_draw.elapsed();
-            if ui.visible && (ui_dirty || ui_elapsed >= Duration::from_millis(33)) {
+            if ui.visible && (ui_dirty || ui_elapsed >= Duration::from_millis(16)) {
                 ui.draw(&cfg, &themes, &customs, auto_pause_reason.as_deref(), ui_elapsed.as_secs_f32());
                 ui_dirty = false;
                 last_ui_draw = Instant::now();
