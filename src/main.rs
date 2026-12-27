@@ -526,7 +526,7 @@ fn main() {
             } else if phys.is_animating() || state == CursorState::Wait || moved {
                 4
             } else {
-                20
+                16 // silky 60fps live-wallpaper float & gravity settle
             };
             std::thread::sleep(Duration::from_millis(sleep_ms));
         }

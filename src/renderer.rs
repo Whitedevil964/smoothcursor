@@ -252,17 +252,19 @@ impl Renderer {
             self.draw_silhouette(shape, g.state, &paint, xf);
         }
 
-        // Main pointer transform (origin at tip = HALF, HALF)
+        // Main pointer transform (origin at tip = HALF, HALF + silky live-wallpaper idle float)
         let shadow_y = if phys.is_down { 2.5 } else { 6.0 };
+        let px = HALF + phys.float_x;
+        let py = HALF + phys.float_y;
         let main_xf = Transform::identity()
-            .pre_translate(HALF, HALF)
+            .pre_translate(px, py)
             .pre_rotate(phys.lean_deg)
             .pre_scale(phys.scale * phys.stretch_x, phys.scale * phys.stretch_y);
 
         // Soft drop shadow
         let dim = phys.lens_dim.clamp(0.18, 1.0);
         let shadow_xf = Transform::identity()
-            .pre_translate(HALF, HALF + shadow_y)
+            .pre_translate(px, py + shadow_y)
             .pre_rotate(phys.lean_deg)
             .pre_scale(phys.scale * phys.stretch_x, phys.scale * phys.stretch_y);
         let mut shadow_paint = Paint::default();

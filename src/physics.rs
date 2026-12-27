@@ -48,6 +48,10 @@ pub struct CursorPhysics {
     scale_vel: f32,
     pub stretch_x: f32,
     pub stretch_y: f32,
+    pub float_x: f32,
+    pub float_y: f32,
+    idle_weight: f32,
+    idle_time: f32,
     pub time: f32,
     pub speed: f32,
     pub is_down: bool,
@@ -76,6 +80,10 @@ impl CursorPhysics {
             scale_vel: 0.0,
             stretch_x: 1.0,
             stretch_y: 1.0,
+            float_x: 0.0,
+            float_y: 0.0,
+            idle_weight: 0.0,
+            idle_time: 0.0,
             time: 0.0,
             speed: 0.0,
             is_down: false,
@@ -162,7 +170,31 @@ impl CursorPhysics {
         let vy_frame = self.pos_vy;
         self.speed = (vx_frame * vx_frame + vy_frame * vy_frame).sqrt();
 
-        // Silky, jitter-free directional rotation (deadzone + critically damped spring)
+        // Track continuous idle time for smooth gravity self-righting & live-wallpaper float
+        let is_resting = self.speed < 0.8 && !self.is_down;
+        if is_resting {
+            self.idle_time += dt;
+        } else {
+            self.idle_time = 0.0;
+        }
+
+        // Smooth blend factor: 0 when moving/clicking (0ms snappy!), eases gently to 1 when resting
+        let goal_idle = if cfg.idle_breath && is_resting && self.idle_time > 0.18 {
+            1.0
+        } else {
+            0.0
+        };
+        let idle_rate = if goal_idle > self.idle_weight { 2.4 } else { 14.0 };
+        self.idle_weight += (goal_idle - self.idle_weight) * (1.0 - (-idle_rate * dt).exp());
+
+        // Live-wallpaper-style smooth floating sway while idle (visual offset only — real click tip never drifts!)
+        let sway_x = (self.time * 1.15).sin() * 2.2 + (self.time * 0.47).cos() * 1.1;
+        let sway_y = (self.time * 0.90).sin() * 3.0 + (self.time * 1.75).cos() * 0.8;
+        self.float_x = sway_x * self.idle_weight;
+        self.float_y = sway_y * self.idle_weight;
+        let idle_sway_deg = (self.time * 0.85).sin() * 3.8 * self.idle_weight;
+
+        // Silky rotation: Glider Mode turns toward heading while moving, then GRAVITY gently pulls it upright (0°)!
         let target_angle = if !matches!(state, CursorState::Arrow | CursorState::Hand) {
             0.0
         } else if cfg.glider_rotate {
@@ -176,18 +208,29 @@ impl CursorPhysics {
                     diff += 360.0;
                 }
                 self.lean_deg + diff
+            } else if self.idle_time > 0.22 {
+                // Gravity self-righting: shortest arc back to upright 0° (never stays upside down!)
+                let mut back = (0.0 + idle_sway_deg) - self.lean_deg;
+                while back > 180.0 {
+                    back -= 360.0;
+                }
+                while back < -180.0 {
+                    back += 360.0;
+                }
+                self.lean_deg + back
             } else {
-                // Deadzone: rock-steady when moving slowly or resting
                 self.lean_deg
             }
         } else if cfg.lean {
-            (vx_frame * 0.72).clamp(-14.0, 14.0)
+            (vx_frame * 0.72).clamp(-14.0, 14.0) + idle_sway_deg
         } else {
-            0.0
+            idle_sway_deg
         };
 
-        // Critically-damped (zero wobble, zero shaky overshoot!)
-        let (rot_stiff, rot_damp) = if cfg.glider_rotate {
+        // Soft pendulum gravity when returning upright, crisp silky response while gliding
+        let (rot_stiff, rot_damp) = if cfg.glider_rotate && self.idle_time > 0.22 {
+            (46.0, 10.5) // natural gravity pendulum settle (gentle cushion, never stuck!)
+        } else if cfg.glider_rotate {
             (135.0, 26.0)
         } else {
             (150.0, 26.0)
@@ -238,8 +281,8 @@ impl CursorPhysics {
         }
 
         // Gentle alive breathing + subtle Magic UI fast-move cushion + Find zoom
-        let breath = if cfg.idle_breath && self.speed < 0.6 {
-            1.0 + (self.time * 1.8).sin() * 0.016
+        let breath = if cfg.idle_breath {
+            1.0 + (self.time * 1.4).sin() * 0.026 * self.idle_weight
         } else {
             1.0
         };
