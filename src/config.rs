@@ -315,7 +315,7 @@ impl Default for AppSettings {
             glider_gravity: 1.0,
             glider_momentum: 1.0,
             click_bounce: 1.0,
-            smart_snap: true,
+            smart_snap: false,
             snap_mode: SnapMode::Halo,
             snap_opacity: 0.70,
             ui_accent: 0,

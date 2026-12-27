@@ -530,7 +530,7 @@ impl SettingsUi {
     }
     fn snap_mode_rect(&self, i: usize) -> RectF {
         let gap = 8.0;
-        let cw = (self.cw() - 12.0 - gap) / 2.0;
+        let cw = (self.cw() - 12.0 - gap * 2.0) / 3.0;
         RectF::new(self.cx() + 6.0 + i as f32 * (cw + gap), 340.0, cw, 34.0)
     }
     fn feel_grid_rect(&self, i: usize) -> RectF {
@@ -663,8 +663,9 @@ impl SettingsUi {
                                 for (i, ps) in ParticleStyle::ALL.iter().enumerate() {
                                     if self.particle_style_rect(i).contains(x, y) { cfg.particle_style = *ps; action = UiAction::Changed; }
                                 }
-                                if self.snap_mode_rect(0).contains(x, y) { cfg.snap_mode = SnapMode::Halo; action = UiAction::Changed; }
-                                else if self.snap_mode_rect(1).contains(x, y) { cfg.snap_mode = SnapMode::FocusLens; action = UiAction::Changed; }
+                                if self.snap_mode_rect(0).contains(x, y) { cfg.smart_snap = false; action = UiAction::Changed; }
+                                else if self.snap_mode_rect(1).contains(x, y) { cfg.smart_snap = true; cfg.snap_mode = SnapMode::Halo; action = UiAction::Changed; }
+                                else if self.snap_mode_rect(2).contains(x, y) { cfg.smart_snap = true; cfg.snap_mode = SnapMode::FocusLens; action = UiAction::Changed; }
 
                                 for i in 0..6 {
                                     if self.feel_grid_rect(i).contains(x, y) {
@@ -866,7 +867,7 @@ impl SettingsUi {
                     (110.0, 3, if cfg.glider_rotate { 2 } else if cfg.lean { 1 } else { 0 }, 0),
                     (186.0, 4, TrailStyle::ALL.iter().position(|x| *x == cfg.trail_style).unwrap_or(0), 1),
                     (260.0, 4, ParticleStyle::ALL.iter().position(|x| *x == cfg.particle_style).unwrap_or(0), 2),
-                    (334.0, 2, if cfg.snap_mode == SnapMode::FocusLens { 1 } else { 0 }, 3),
+                    (334.0, 3, if !cfg.smart_snap { 0 } else if cfg.snap_mode == SnapMode::FocusLens { 2 } else { 1 }, 3),
                 ] {
                     fill_rr(&mut self.pixmap, RectF::new(cx_base, bar_y, cw_base, 46.0), 12.0, pal.bg_card);
                     stroke_rr(&mut self.pixmap, RectF::new(cx_base, bar_y, cw_base, 46.0), 12.0, pal.border, 1.0);
@@ -1015,8 +1016,10 @@ impl SettingsUi {
                     txt(self.f_btn, if cfg.particle_style == *ps { c_pri } else { c_mut }, ps.label(), self.particle_style_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
                 txt(self.f_sec, c_pri, "Smart Snap Style", RectF::new(cx_base, 310.0, 240.0, 20.0), DT_LEFT | DT_SINGLELINE);
-                for (i, lbl) in ["Snap Halo (Outline + 0ms Tip)", "Focus Lens (Spotlight Pill)"].iter().enumerate() {
-                    let active = (i == 0 && cfg.snap_mode == SnapMode::Halo) || (i == 1 && cfg.snap_mode == SnapMode::FocusLens);
+                for (i, lbl) in ["Off", "Snap Halo (0ms Tip)", "Focus Lens (Spotlight)"].iter().enumerate() {
+                    let active = (i == 0 && !cfg.smart_snap)
+                        || (i == 1 && cfg.smart_snap && cfg.snap_mode == SnapMode::Halo)
+                        || (i == 2 && cfg.smart_snap && cfg.snap_mode == SnapMode::FocusLens);
                     txt(self.f_btn, if active { c_pri } else { c_mut }, lbl, self.snap_mode_rect(i), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
                 let items = [
